@@ -59,12 +59,13 @@ def register_student(req: RegisterRequest, db: Session = Depends(get_db)):
     if db.query(User).filter(User.username == req.username).first():
         raise HTTPException(status_code=409, detail="Username already taken")
 
+    platform_role = "Admin" if db.query(User).count() == 0 else "Student"
     user = User(
         username=req.username,
         full_name=req.full_name,
         university_id=None,
         password_hash=hash_password(req.password),
-        platform_role="Student",
+        platform_role=platform_role,
         is_active=True,
     )
     db.add(user)

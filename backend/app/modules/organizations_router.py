@@ -17,6 +17,10 @@ class OrgCreate(BaseModel):
     description: Optional[str] = None
 
 
+class CategoryCreate(BaseModel):
+    name: str
+
+
 class MemberAssign(BaseModel):
     username: str
     role: str = "Organizer"  # Lead | Organizer
@@ -41,6 +45,24 @@ def list_organizations(db: Session = Depends(get_db)):
 def list_categories(db: Session = Depends(get_db)):
     cats = db.query(Category).order_by(Category.name.asc()).all()
     return [{"id": c.id, "name": c.name} for c in cats]
+
+
+@router.post("/categories", status_code=status.HTTP_201_CREATED)
+def create_category(
+    body: CategoryCreate,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Category name is required")
+    if db.query(Category).filter(Category.name == name).first():
+        raise HTTPException(status_code=409, detail="Category already exists")
+    cat = Category(name=name)
+    db.add(cat)
+    db.commit()
+    db.refresh(cat)
+    return {"id": cat.id, "name": cat.name}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

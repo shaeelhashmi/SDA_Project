@@ -8,6 +8,7 @@ export const AdminView: React.FC = () => {
   const [outbox, setOutbox] = useState<any>(null);
   const [logs, setLogs] = useState<any[]>([]);
   const [orgName, setOrgName] = useState('');
+  const [catName, setCatName] = useState('');
   const [venueName, setVenueName] = useState('');
   const [venueLoc, setVenueLoc] = useState('');
   const [venueCap, setVenueCap] = useState(100);
@@ -51,9 +52,19 @@ export const AdminView: React.FC = () => {
 
   const createOrg = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErr(null);
     await api('/api/organizations', { method: 'POST', body: JSON.stringify({ name: orgName, org_type: 'Society' }) });
     setOrgName('');
     setMsg('Society created.');
+    await load();
+  };
+
+  const createCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    await api('/api/organizations/categories', { method: 'POST', body: JSON.stringify({ name: catName }) });
+    setCatName('');
+    setMsg('Category created.');
     await load();
   };
 
@@ -125,6 +136,13 @@ export const AdminView: React.FC = () => {
           <form onSubmit={createOrg}>
             <input placeholder="Society Name" value={orgName} onChange={(e) => setOrgName(e.target.value)} required />
             <button className="btn sm" type="submit">Create Society</button>
+          </form>
+        </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Add Category</h3>
+          <form onSubmit={createCategory}>
+            <input placeholder="Category Name" value={catName} onChange={(e) => setCatName(e.target.value)} required />
+            <button className="btn sm" type="submit">Create Category</button>
           </form>
         </div>
         <div className="card">

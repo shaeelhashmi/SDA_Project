@@ -26,7 +26,8 @@ cd backend
 ./env/bin/uvicorn app.main:app --reload --port 8001
 ```
 * API Docs: `http://localhost:8001/docs`
-* Creates tables in Supabase `public` schema, enables Row Level Security (RLS), and seeds demo data on first startup.
+* Creates tables in Supabase `public` schema and enables Row Level Security (RLS) on startup with no dummy data.
+* The first user to register on an empty database is automatically assigned the `Admin` role; subsequent signups receive the `Student` role.
 
 ### 3. Start the Frontend (React)
 ```bash
@@ -40,13 +41,3 @@ npm run dev
 cd backend
 ./env/bin/python -m pytest -v
 ```
-
----
-
-## Demo Accounts (Pre-seeded)
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| **Admin** | `admin` | `admin123` |
-| **Society Lead (ACM)** | `lead` | `lead123` |
-| **Check-in Staff** | `staff` | `staff123` |
-| **Student** | `student` | `student123` |

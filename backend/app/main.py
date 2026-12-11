@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, enable_rls_on_postgres, engine
+from app.core.database import Base, enable_rls_on_postgres, engine
 from app.modules import (
     attendance_router,
     audit_router,
@@ -16,7 +16,6 @@ from app.modules import (
     reporting_router,
     venues_router,
 )
-from app.seed import seed_database
 from app.subscribers.handlers import register_all_subscribers
 
 settings = get_settings()
@@ -27,11 +26,6 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     enable_rls_on_postgres(engine)
     register_all_subscribers()
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
     yield
 
 

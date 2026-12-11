@@ -9,14 +9,15 @@ interface Props {
 
 export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [venues, setVenues] = useState<{ id: number; name: string; capacity: number }[]>([]);
   const [cats, setCats] = useState<{ id: number; name: string }[]>([]);
   const [selectedMetrics, setSelectedMetrics] = useState<any>(null);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
-  const [orgId, setOrgId] = useState<number>(user.memberships[0]?.organization_id || 1);
-  const [catId, setCatId] = useState<number>(1);
-  const [venueId, setVenueId] = useState<number>(1);
+  const [orgId, setOrgId] = useState<number>(user.memberships[0]?.organization_id || 0);
+  const [catId, setCatId] = useState<number>(0);
+  const [venueId, setVenueId] = useState<number>(0);
   const [capacity, setCapacity] = useState<number>(40);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -26,14 +27,29 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
   const [err, setErr] = useState<string | null>(null);
 
   const load = async () => {
-    const [evs, v, c] = await Promise.all([
+    const [evs, o, v, c] = await Promise.all([
       api<EventItem[]>('/api/events?include_all=true'),
-      api('/api/venues'),
-      api('/api/organizations/categories'),
+      api<{ id: number; name: string }[]>('/api/organizations'),
+      api<{ id: number; name: string; capacity: number }[]>('/api/venues'),
+      api<{ id: number; name: string }[]>('/api/organizations/categories'),
     ]);
     setEvents(evs);
+    setOrgs(o);
     setVenues(v);
     setCats(c);
+    const availableOrgs =
+      user.platform_role === 'Admin'
+        ? o
+        : o.filter((org) => user.memberships.some((m) => m.organization_id === org.id));
+    if (availableOrgs.length > 0 && !availableOrgs.some((org) => org.id === orgId)) {
+      setOrgId(availableOrgs[0].id);
+    }
+    if (c.length > 0 && !c.some((cat) => cat.id === catId)) {
+      setCatId(c[0].id);
+    }
+    if (v.length > 0 && !v.some((ven) => ven.id === venueId)) {
+      setVenueId(v[0].id);
+    }
     if (selectedMetrics) {
       const m = await api(`/api/reporting/events/${selectedMetrics.event_id}`).catch(() => null);
       if (m) setSelectedMetrics(m);
@@ -128,11 +144,27 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
 
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 style={{ marginTop: 0 }}>Create Event Draft</h3>
+        {(orgs.length === 0 || cats.length === 0 || venues.length === 0) && (
+          <div className="alert error">
+            Create at least one society, category, and venue in the Admin tab before creating events.
+          </div>
+        )}
         <form onSubmit={createDraft}>
           <div className="row">
             <div style={{ flex: 2, minWidth: 220 }}>
               <label>Event Title</label>
               <input value={title} onChange={(e) => setTitle(e.target.value)} required />
+            </div>
+            <div style={{ flex: 1, minWidth: 160 }}>
+              <label>Society</label>
+              <select value={orgId} onChange={(e) => setOrgId(Number(e.target.value))}>
+                {(user.platform_role === 'Admin'
+                  ? orgs
+                  : orgs.filter((o) => user.memberships.some((m) => m.organization_id === o.id))
+                ).map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
             </div>
             <div style={{ flex: 1, minWidth: 160 }}>
               <label>Category</label>
@@ -169,8 +201,8 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
           </div>
           {conflictStatus && <div className="alert success">{conflictStatus}</div>}
           <div className="row">
-            <button className="btn" type="submit">Create Draft</button>
-            <button className="btn secondary" type="button" onClick={checkAvailability}>Check Venue Availability</button>
+            <button className="btn" type="submit" disabled={!orgId || !catId || !venueId}>Create Draft</button>
+            <button className="btn secondary" type="button" disabled={!venueId} onClick={checkAvailability}>Check Venue Availability</button>
           </div>
         </form>
       </div>

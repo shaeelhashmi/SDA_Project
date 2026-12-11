@@ -51,23 +51,6 @@ export const AuthView: React.FC<Props> = ({ onAuthSuccess }) => {
     }
   };
 
-  const quickLogin = async (demoUsername: string, demoPass: string) => {
-    setError(null);
-    setLoading(true);
-    try {
-      const data = await api('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ username: demoUsername, password: demoPass }),
-      });
-      setToken(data.access_token);
-      onAuthSuccess(data.user);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="container" style={{ maxWidth: 460, marginTop: 48 }}>
       <div className="card">
@@ -120,23 +103,6 @@ export const AuthView: React.FC<Props> = ({ onAuthSuccess }) => {
             }}
           >
             {mode === 'login' ? 'Need a student account? Register' : 'Already have an account? Sign In'}
-          </button>
-        </div>
-
-        <hr style={{ margin: '18px 0', border: 'none', borderTop: '1px solid var(--border)' }} />
-        <div className="muted" style={{ marginBottom: 8 }}>Quick Demo Accounts:</div>
-        <div className="row">
-          <button className="btn secondary sm" type="button" onClick={() => quickLogin('student', 'student123')}>
-            Student
-          </button>
-          <button className="btn secondary sm" type="button" onClick={() => quickLogin('lead', 'lead123')}>
-            Society Lead
-          </button>
-          <button className="btn secondary sm" type="button" onClick={() => quickLogin('staff', 'staff123')}>
-            Check-in Staff
-          </button>
-          <button className="btn secondary sm" type="button" onClick={() => quickLogin('admin', 'admin123')}>
-            Admin
           </button>
         </div>
       </div>

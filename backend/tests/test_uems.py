@@ -4,14 +4,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.engine.url import make_url
 
 TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test_uems.db")
 os.environ["DATABASE_URL"] = TEST_DB_URL
 os.environ["RABBITMQ_URL"] = ""
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
-from sqlalchemy.engine.url import make_url
 
 from app.core.database import Base, build_engine_kwargs, engine, normalize_database_url
 from app.main import app
@@ -73,6 +72,28 @@ def test_supabase_database_url_normalization_and_engine_kwargs():
     assert parsed_encoded.password == "abc@123#"
 
 
+def test_clean_startup_has_no_dummy_data_and_first_user_is_admin(client: TestClient):
+    assert client.get("/api/events").json() == []
+    assert client.get("/api/organizations").json() == []
+    assert client.get("/api/organizations/categories").json() == []
+    assert client.get("/api/venues").json() == []
+
+    first = client.post(
+        "/api/auth/register",
+        json={"full_name": "Admin User", "username": "admin", "password": "password123"},
+    )
+    assert first.status_code == 201, first.text
+    assert first.json()["user"]["platform_role"] == "Admin"
+
+    for uname, name in [("lead", "Lead User"), ("staff", "Staff User"), ("student", "Student User")]:
+        res = client.post(
+            "/api/auth/register",
+            json={"full_name": name, "username": uname, "password": "password123"},
+        )
+        assert res.status_code == 201, res.text
+        assert res.json()["user"]["platform_role"] == "Student"
+
+
 def test_username_registration_validation(client: TestClient):
     for bad_username in ["outsider@gmail.com", "bad_user", "user-1", "has space", "ab"]:
         res = client.post(
@@ -109,9 +130,49 @@ def test_username_registration_validation(client: TestClient):
 
 
 def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
-    assert client.get("/api/events").json() == []
-    lead_h = _login(client, "lead", "lead123")
-    admin_h = _login(client, "admin", "admin123")
+    admin_h = _login(client, "admin", "password123")
+    lead_h = _login(client, "lead", "password123")
+
+    org_res = client.post(
+        "/api/organizations",
+        headers=admin_h,
+        json={"name": "ACM Student Chapter", "org_type": "Society"},
+    )
+    assert org_res.status_code == 201, org_res.text
+    org_id = org_res.json()["id"]
+
+    assert (
+        client.post(
+            f"/api/organizations/{org_id}/members",
+            headers=admin_h,
+            json={"username": "lead", "role": "Lead"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/organizations/{org_id}/members",
+            headers=admin_h,
+            json={"username": "staff", "role": "Organizer"},
+        ).status_code
+        == 200
+    )
+
+    cat_res = client.post(
+        "/api/organizations/categories",
+        headers=admin_h,
+        json={"name": "Tech & Coding"},
+    )
+    assert cat_res.status_code == 201, cat_res.text
+    cat_id = cat_res.json()["id"]
+
+    venue_res = client.post(
+        "/api/venues",
+        headers=admin_h,
+        json={"name": "Innovation Lab", "location": "Block D", "capacity": 40},
+    )
+    assert venue_res.status_code == 201, venue_res.text
+    venue_id = venue_res.json()["id"]
 
     now = datetime.now(timezone.utc)
     # Create event 1 in Innovation Lab (capacity 40), set event capacity=1 to test waitlist
@@ -119,9 +180,9 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
         "/api/events",
         headers=lead_h,
         json={
-            "host_organization_id": 1,
-            "category_id": 1,
-            "venue_id": 3,
+            "host_organization_id": org_id,
+            "category_id": cat_id,
+            "venue_id": venue_id,
             "title": "AI Hackathon",
             "description": "Mini hackathon",
             "start_time": (now + timedelta(minutes=5)).isoformat(),
@@ -138,9 +199,9 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
         "/api/events",
         headers=lead_h,
         json={
-            "host_organization_id": 1,
-            "category_id": 1,
-            "venue_id": 3,
+            "host_organization_id": org_id,
+            "category_id": cat_id,
+            "venue_id": venue_id,
             "title": "Overlapping Event",
             "description": "Conflict test",
             "start_time": (now + timedelta(minutes=30)).isoformat(),
@@ -168,10 +229,10 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
 
 
 def test_sync_waitlist_promotion_qr_checkin_and_passport(client: TestClient):
-    s1_h = _login(client, "student", "student123")
+    s1_h = _login(client, "student", "password123")
     s2_h = _login(client, "ayesha2024", "password123")
-    staff_h = _login(client, "staff", "staff123")
-    lead_h = _login(client, "lead", "lead123")
+    staff_h = _login(client, "staff", "password123")
+    lead_h = _login(client, "lead", "password123")
 
     # Find AI Hackathon (capacity 1)
     events = client.get("/api/events?search=AI Hackathon").json()
