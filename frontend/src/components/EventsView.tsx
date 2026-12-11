@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { EventItem } from '../types';
+import { EventItem, RegistrationItem } from '../types';
 
 interface Props {
   onRegistered: () => void;
@@ -11,6 +11,7 @@ export const EventsView: React.FC<Props> = ({ onRegistered }) => {
   const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [cats, setCats] = useState<{ id: number; name: string }[]>([]);
   const [subs, setSubs] = useState<{ id: number; organization_id: number | null; category_id: number | null }[]>([]);
+  const [myRegs, setMyRegs] = useState<Record<number, string>>({});
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [orgFilter, setOrgFilter] = useState('');
@@ -22,16 +23,24 @@ export const EventsView: React.FC<Props> = ({ onRegistered }) => {
     if (search) params.set('search', search);
     if (catFilter) params.set('category_id', catFilter);
     if (orgFilter) params.set('organization_id', orgFilter);
-    const [evs, o, c, s] = await Promise.all([
+    const [evs, o, c, s, regs] = await Promise.all([
       api<EventItem[]>(`/api/events?${params.toString()}`),
       api('/api/organizations'),
       api('/api/organizations/categories'),
       api('/api/notifications/subscriptions'),
+      api<RegistrationItem[]>('/api/registrations/me'),
     ]);
     setEvents(evs);
     setOrgs(o);
     setCats(c);
     setSubs(s);
+    const activeMap: Record<number, string> = {};
+    for (const r of regs) {
+      if (['Confirmed', 'Waitlisted', 'Offered', 'Attended'].includes(r.status)) {
+        activeMap[r.event_id] = r.status;
+      }
+    }
+    setMyRegs(activeMap);
   };
 
   useEffect(() => {
@@ -115,27 +124,38 @@ export const EventsView: React.FC<Props> = ({ onRegistered }) => {
       </div>
 
       <div className="grid">
-        {events.map((ev) => (
-          <div key={ev.id} className="card">
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="badge blue">{ev.category_name}</span>
-              <span className={`badge ${ev.seats_available > 0 ? 'green' : 'amber'}`}>
-                {ev.seats_available > 0 ? `${ev.seats_available} seats left` : `Full (${ev.waitlist_count} waitlisted)`}
-              </span>
+        {events.map((ev) => {
+          const regStatus = myRegs[ev.id];
+          return (
+            <div key={ev.id} className="card">
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <span className="badge blue">{ev.category_name}</span>
+                <span className={`badge ${ev.seats_available > 0 ? 'green' : 'amber'}`}>
+                  {ev.seats_available > 0 ? `${ev.seats_available} seats left` : `Full (${ev.waitlist_count} waitlisted)`}
+                </span>
+              </div>
+              <h3 style={{ margin: '10px 0 6px' }}>{ev.title}</h3>
+              <div className="muted" style={{ marginBottom: 8 }}>
+                By <strong>{ev.host_organization_name}</strong> · {ev.venue_name}
+              </div>
+              <p style={{ fontSize: '0.9rem', margin: '0 0 10px' }}>{ev.description}</p>
+              <div className="muted" style={{ marginBottom: 12 }}>
+                Starts: {new Date(ev.start_time).toLocaleString()}
+              </div>
+              {regStatus === 'Confirmed' || regStatus === 'Attended' ? (
+                <button className="btn secondary" disabled>Already Registered</button>
+              ) : regStatus === 'Waitlisted' ? (
+                <button className="btn secondary" disabled>On Waiting List</button>
+              ) : regStatus === 'Offered' ? (
+                <button className="btn success" disabled>Seat Offered</button>
+              ) : (
+                <button className="btn" onClick={() => register(ev.id)}>
+                  {ev.seats_available > 0 ? 'Register Now' : 'Join Waiting List'}
+                </button>
+              )}
             </div>
-            <h3 style={{ margin: '10px 0 6px' }}>{ev.title}</h3>
-            <div className="muted" style={{ marginBottom: 8 }}>
-              By <strong>{ev.host_organization_name}</strong> · {ev.venue_name}
-            </div>
-            <p style={{ fontSize: '0.9rem', margin: '0 0 10px' }}>{ev.description}</p>
-            <div className="muted" style={{ marginBottom: 12 }}>
-              Starts: {new Date(ev.start_time).toLocaleString()}
-            </div>
-            <button className="btn" onClick={() => register(ev.id)}>
-              {ev.seats_available > 0 ? 'Register Now' : 'Join Waiting List'}
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

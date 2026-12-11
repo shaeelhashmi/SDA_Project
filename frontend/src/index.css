@@ -95,6 +95,7 @@ body {
 .btn.success { background: var(--success); }
 .btn.danger { background: var(--danger); }
 .btn.sm { padding: 5px 10px; font-size: 0.8rem; }
+.btn:disabled { opacity: 0.65; cursor: not-allowed; }
 
 .badge {
   display: inline-block;
