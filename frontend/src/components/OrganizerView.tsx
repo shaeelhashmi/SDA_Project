@@ -7,12 +7,19 @@ interface Props {
   liveTick: number;
 }
 
+function toLocalDateTimeInput(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [venues, setVenues] = useState<{ id: number; name: string; capacity: number }[]>([]);
   const [cats, setCats] = useState<{ id: number; name: string }[]>([]);
   const [selectedMetrics, setSelectedMetrics] = useState<any>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [orgId, setOrgId] = useState<number>(user.memberships[0]?.organization_id || 0);
@@ -60,10 +67,11 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
   const checkAvailability = async () => {
     if (!start || !end) return;
     setConflictStatus(null);
+    const excludeParam = editingId ? `&exclude_event_id=${editingId}` : '';
     const res = await api(
       `/api/venues/availability?venue_id=${venueId}&start_time=${encodeURIComponent(
         new Date(start).toISOString()
-      )}&end_time=${encodeURIComponent(new Date(end).toISOString())}`
+      )}&end_time=${encodeURIComponent(new Date(end).toISOString())}${excludeParam}`
     );
     setConflictStatus(
       res.available
@@ -72,28 +80,74 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
     );
   };
 
-  const createDraft = async (e: React.FormEvent) => {
+  const startEdit = (ev: EventItem) => {
+    setEditingId(ev.id);
+    setTitle(ev.title);
+    setDesc(ev.description);
+    setOrgId(ev.host_organization_id);
+    setCatId(ev.category_id);
+    setVenueId(ev.venue_id);
+    setCapacity(ev.capacity);
+    setStart(toLocalDateTimeInput(ev.start_time));
+    setEnd(toLocalDateTimeInput(ev.end_time));
+    setDeadline(toLocalDateTimeInput(ev.registration_deadline));
+    setConflictStatus(null);
+    setMsg(null);
+    setErr(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setTitle('');
+    setDesc('');
+    setStart('');
+    setEnd('');
+    setDeadline('');
+    setCapacity(40);
+    setConflictStatus(null);
+  };
+
+  const saveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
     setMsg(null);
     try {
-      await api('/api/events', {
-        method: 'POST',
-        body: JSON.stringify({
-          host_organization_id: Number(orgId),
-          category_id: Number(catId),
-          venue_id: Number(venueId),
-          title,
-          description: desc,
-          start_time: new Date(start).toISOString(),
-          end_time: new Date(end).toISOString(),
-          registration_deadline: new Date(deadline).toISOString(),
-          capacity: Number(capacity),
-        }),
-      });
-      setMsg('Draft event created.');
-      setTitle('');
-      setDesc('');
+      if (editingId !== null) {
+        await api(`/api/events/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            category_id: Number(catId),
+            venue_id: Number(venueId),
+            title,
+            description: desc,
+            start_time: new Date(start).toISOString(),
+            end_time: new Date(end).toISOString(),
+            registration_deadline: new Date(deadline).toISOString(),
+            capacity: Number(capacity),
+          }),
+        });
+        setMsg('Draft event updated.');
+        cancelEdit();
+      } else {
+        await api('/api/events', {
+          method: 'POST',
+          body: JSON.stringify({
+            host_organization_id: Number(orgId),
+            category_id: Number(catId),
+            venue_id: Number(venueId),
+            title,
+            description: desc,
+            start_time: new Date(start).toISOString(),
+            end_time: new Date(end).toISOString(),
+            registration_deadline: new Date(deadline).toISOString(),
+            capacity: Number(capacity),
+          }),
+        });
+        setMsg('Draft event created.');
+        setTitle('');
+        setDesc('');
+      }
       await load();
     } catch (e: any) {
       setErr(e.message);
@@ -140,13 +194,13 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
       {err && <div className="alert error">{err}</div>}
 
       <div className="card" style={{ marginBottom: 20 }}>
-        <h3 style={{ marginTop: 0 }}>Create Event Draft</h3>
+        <h3 style={{ marginTop: 0 }}>{editingId ? 'Edit Event Draft' : 'Create Event Draft'}</h3>
         {(orgs.length === 0 || cats.length === 0 || venues.length === 0) && (
           <div className="alert error">
             Create at least one society, category, and venue in the Admin tab before creating events.
           </div>
         )}
-        <form onSubmit={createDraft}>
+        <form onSubmit={saveDraft}>
           <div className="row">
             <div style={{ flex: 2, minWidth: 220 }}>
               <label>Event Title</label>
@@ -154,7 +208,7 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
             </div>
             <div style={{ flex: 1, minWidth: 160 }}>
               <label>Society</label>
-              <select value={orgId} onChange={(e) => setOrgId(Number(e.target.value))}>
+              <select value={orgId} disabled={editingId !== null} onChange={(e) => setOrgId(Number(e.target.value))}>
                 {orgs
                   .filter((o) => user.memberships.some((m) => m.organization_id === o.id))
                   .map((o) => (
@@ -197,7 +251,14 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
           </div>
           {conflictStatus && <div className="alert success">{conflictStatus}</div>}
           <div className="row">
-            <button className="btn" type="submit" disabled={!orgId || !catId || !venueId}>Create Draft</button>
+            <button className="btn" type="submit" disabled={!orgId || !catId || !venueId}>
+              {editingId ? 'Save Changes' : 'Create Draft'}
+            </button>
+            {editingId !== null && (
+              <button className="btn secondary" type="button" onClick={cancelEdit}>
+                Cancel Edit
+              </button>
+            )}
             <button className="btn secondary" type="button" disabled={!venueId} onClick={checkAvailability}>Check Venue Availability</button>
           </div>
         </form>
@@ -246,7 +307,12 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
                 <td>{ev.confirmed_count}/{ev.capacity}</td>
                 <td>
                   <div className="row">
-                    {ev.status === 'Draft' && <button className="btn sm" onClick={() => actionEvent(ev.id, 'submit')}>Submit</button>}
+                    {ev.status === 'Draft' && (
+                      <>
+                        <button className="btn secondary sm" onClick={() => startEdit(ev)}>Edit</button>
+                        <button className="btn sm" onClick={() => actionEvent(ev.id, 'submit')}>Submit</button>
+                      </>
+                    )}
                     {ev.status === 'Approved' && <button className="btn success sm" onClick={() => actionEvent(ev.id, 'publish')}>Publish</button>}
                     {ev.status === 'Published' && (
                       <>

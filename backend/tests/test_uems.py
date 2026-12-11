@@ -212,6 +212,15 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
     assert ev_res.status_code == 201, ev_res.text
     ev1_id = ev_res.json()["id"]
 
+    # Draft can be edited before submission
+    edit_res = client.put(
+        f"/api/events/{ev1_id}",
+        headers=lead_h,
+        json={"description": "Updated mini hackathon", "capacity": 1},
+    )
+    assert edit_res.status_code == 200, edit_res.text
+    assert edit_res.json()["description"] == "Updated mini hackathon"
+
     # Create overlapping event 2 in same venue
     ev2_res = client.post(
         "/api/events",

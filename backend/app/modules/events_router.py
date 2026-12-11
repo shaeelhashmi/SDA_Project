@@ -45,6 +45,7 @@ class EventCreate(BaseModel):
 
 
 class EventUpdate(BaseModel):
+    category_id: Optional[int] = None
     venue_id: Optional[int] = None
     title: Optional[str] = None
     description: Optional[str] = None
@@ -304,6 +305,8 @@ def update_event(
 
     now = datetime.now(timezone.utc)
     if body.capacity is not None:
+        if body.capacity <= 0:
+            raise HTTPException(status_code=400, detail="Capacity must be positive")
         confirmed = (
             db.query(Registration)
             .filter(Registration.event_id == ev.id, Registration.status.in_(["Confirmed", "Attended", "NoShow"]))
@@ -323,6 +326,11 @@ def update_event(
         if target_venue and body.capacity > target_venue.capacity:
             raise HTTPException(status_code=400, detail=f"Capacity exceeds venue capacity ({target_venue.capacity})")
 
+    new_start = _ensure_aware(body.start_time if body.start_time is not None else ev.start_time)
+    new_end = _ensure_aware(body.end_time if body.end_time is not None else ev.end_time)
+    if new_end <= new_start:
+        raise HTTPException(status_code=400, detail="End time must be after start time")
+
     material_change = (
         (body.venue_id is not None and body.venue_id != ev.venue_id)
         or (body.start_time is not None and _ensure_aware(body.start_time) != _ensure_aware(ev.start_time))
@@ -334,6 +342,8 @@ def update_event(
         ev.title = body.title.strip()
     if body.description is not None:
         ev.description = body.description.strip()
+    if body.category_id is not None:
+        ev.category_id = body.category_id
     if body.venue_id is not None:
         ev.venue_id = body.venue_id
     if body.start_time is not None:
