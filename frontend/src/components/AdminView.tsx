@@ -1,0 +1,168 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../api';
+import { EventItem } from '../types';
+
+export const AdminView: React.FC = () => {
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [stats, setStats] = useState<any>(null);
+  const [outbox, setOutbox] = useState<any>(null);
+  const [logs, setLogs] = useState<any[]>([]);
+  const [orgName, setOrgName] = useState('');
+  const [venueName, setVenueName] = useState('');
+  const [venueLoc, setVenueLoc] = useState('');
+  const [venueCap, setVenueCap] = useState(100);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = async () => {
+    const [evs, st, ob, lg] = await Promise.all([
+      api<EventItem[]>('/api/events?include_all=true'),
+      api('/api/reporting/university'),
+      api('/api/audit/outbox'),
+      api('/api/audit/logs'),
+    ]);
+    setEvents(evs);
+    setStats(st);
+    setOutbox(ob);
+    setLogs(lg);
+  };
+
+  useEffect(() => {
+    load().catch((e) => setErr(e.message));
+  }, []);
+
+  const approve = async (id: number) => {
+    setErr(null);
+    try {
+      await api(`/api/events/${id}/approve`, { method: 'POST', body: JSON.stringify({ reason: 'Approved by Admin' }) });
+      setMsg('Event approved & venue reserved atomically.');
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  const reject = async (id: number) => {
+    const reason = window.prompt('Rejection reason:') || 'Schedule conflict';
+    await api(`/api/events/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) });
+    setMsg('Event rejected.');
+    await load();
+  };
+
+  const createOrg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api('/api/organizations', { method: 'POST', body: JSON.stringify({ name: orgName, org_type: 'Society' }) });
+    setOrgName('');
+    setMsg('Society created.');
+    await load();
+  };
+
+  const createVenue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api('/api/venues', {
+      method: 'POST',
+      body: JSON.stringify({ name: venueName, location: venueLoc, capacity: Number(venueCap) }),
+    });
+    setVenueName('');
+    setVenueLoc('');
+    setMsg('Venue created.');
+    await load();
+  };
+
+  return (
+    <div>
+      <h2>University Administrator Panel</h2>
+      {msg && <div className="alert success">{msg}</div>}
+      {err && <div className="alert error">{err}</div>}
+
+      {stats && (
+        <div className="grid" style={{ marginBottom: 20 }}>
+          <div className="card"><strong>Active Societies:</strong> {stats.total_organizations}</div>
+          <div className="card"><strong>Total Events:</strong> {stats.total_events} ({stats.published_events} published)</div>
+          <div className="card"><strong>Confirmed / Attended:</strong> {stats.total_confirmed_registrations} / {stats.total_attended}</div>
+          {outbox && (
+            <div className="card">
+              <strong>Outbox / Pub-Sub:</strong> {outbox.published} published · {outbox.pending} pending · {outbox.dead_letter} DLQ
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <h3 style={{ marginTop: 0 }}>Pending Event Approvals</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Society</th>
+              <th>Venue</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.filter((e) => e.status === 'Submitted').map((ev) => (
+              <tr key={ev.id}>
+                <td>{ev.title}</td>
+                <td>{ev.host_organization_name}</td>
+                <td>{ev.venue_name}</td>
+                <td><span className="badge amber">{ev.status}</span></td>
+                <td>
+                  <div className="row">
+                    <button className="btn success sm" onClick={() => approve(ev.id)}>Approve</button>
+                    <button className="btn danger sm" onClick={() => reject(ev.id)}>Reject</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid" style={{ marginBottom: 20 }}>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Add Society</h3>
+          <form onSubmit={createOrg}>
+            <input placeholder="Society Name" value={orgName} onChange={(e) => setOrgName(e.target.value)} required />
+            <button className="btn sm" type="submit">Create Society</button>
+          </form>
+        </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Add Venue</h3>
+          <form onSubmit={createVenue}>
+            <input placeholder="Venue Name" value={venueName} onChange={(e) => setVenueName(e.target.value)} required />
+            <input placeholder="Location" value={venueLoc} onChange={(e) => setVenueLoc(e.target.value)} required />
+            <input type="number" placeholder="Capacity" value={venueCap} onChange={(e) => setVenueCap(Number(e.target.value))} required />
+            <button className="btn sm" type="submit">Create Venue</button>
+          </form>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Audit Log (Pub/Sub Consumer)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Actor ID</th>
+              <th>Correlation ID</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.slice(0, 15).map((l) => (
+              <tr key={l.id}>
+                <td><code>{l.action}</code></td>
+                <td>{l.target}</td>
+                <td>{l.actor_id ?? '-'}</td>
+                <td className="muted">{l.correlation_id?.slice(0, 8)}</td>
+                <td className="muted">{new Date(l.occurred_at).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
