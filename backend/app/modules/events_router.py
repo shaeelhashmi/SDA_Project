@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,6 +14,7 @@ from app.core.models import (
     Event,
     EventOrganization,
     EventTeamMember,
+    Membership,
     Organization,
     QRCredential,
     Registration,
@@ -153,6 +155,85 @@ def list_events(
     if search:
         q = q.filter(Event.title.ilike(f"%{search}%"))
     events = q.order_by(Event.start_time.asc()).all()
+    return [serialize_event(db, ev) for ev in events]
+
+
+@router.get("/managed")
+def list_managed_events(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Return only events belonging to societies or event teams the user manages."""
+    if user.platform_role == "Admin":
+        return []
+    org_ids = [
+        m.organization_id
+        for m in db.query(Membership)
+        .filter(
+            Membership.user_id == user.id,
+            Membership.status == "Active",
+            Membership.role.in_(["Lead", "Organizer"]),
+        )
+        .all()
+    ]
+    team_event_ids = [
+        t.event_id
+        for t in db.query(EventTeamMember)
+        .filter(
+            EventTeamMember.user_id == user.id,
+            EventTeamMember.status == "Active",
+            EventTeamMember.role == "EventManager",
+        )
+        .all()
+    ]
+    conditions = []
+    if org_ids:
+        conditions.append(Event.host_organization_id.in_(org_ids))
+    if team_event_ids:
+        conditions.append(Event.id.in_(team_event_ids))
+    if not conditions:
+        return []
+    events = db.query(Event).filter(or_(*conditions)).order_by(Event.start_time.asc()).all()
+    return [serialize_event(db, ev) for ev in events]
+
+
+@router.get("/checkin")
+def list_checkin_events(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Return only Published events the user is authorized to check in."""
+    org_ids = (
+        []
+        if user.platform_role == "Admin"
+        else [
+            m.organization_id
+            for m in db.query(Membership)
+            .filter(
+                Membership.user_id == user.id,
+                Membership.status == "Active",
+                Membership.role.in_(["Lead", "Organizer"]),
+            )
+            .all()
+        ]
+    )
+    team_event_ids = [
+        t.event_id
+        for t in db.query(EventTeamMember)
+        .filter(
+            EventTeamMember.user_id == user.id,
+            EventTeamMember.status == "Active",
+            EventTeamMember.role.in_(["EventManager", "CheckInStaff"]),
+        )
+        .all()
+    ]
+    conditions = []
+    if org_ids:
+        conditions.append(Event.host_organization_id.in_(org_ids))
+    if team_event_ids:
+        conditions.append(Event.id.in_(team_event_ids))
+    if not conditions:
+        return []
+    events = (
+        db.query(Event)
+        .filter(Event.status == "Published", or_(*conditions))
+        .order_by(Event.start_time.asc())
+        .all()
+    )
     return [serialize_event(db, ev) for ev in events]
 
 

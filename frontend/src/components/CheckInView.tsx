@@ -5,18 +5,25 @@ import { EventItem } from '../types';
 
 export const CheckInView: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
-  const [eventId, setEventId] = useState<number>(1);
+  const [eventId, setEventId] = useState<number>(0);
   const [participants, setParticipants] = useState<any[]>([]);
   const [manualToken, setManualToken] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [scanResult, setScanResult] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    api<EventItem[]>('/api/events').then((evs) => {
+    api<EventItem[]>('/api/events/checkin').then((evs) => {
       setEvents(evs);
-      if (evs.length > 0) setEventId(evs[0].id);
+      if (evs.length > 0) {
+        setEventId(evs[0].id);
+      } else {
+        setEventId(0);
+        setParticipants([]);
+      }
     });
     return () => {
       if (scannerRef.current && scannerRef.current.isScanning) {
@@ -94,7 +101,30 @@ export const CheckInView: React.FC = () => {
       );
     } catch (e: any) {
       setScanning(false);
-      setErr(`Camera unavailable (${e?.message || e}). Use token paste or manual lookup below.`);
+      setErr(`Camera unavailable (${e?.message || e}). Use image upload, token paste, or manual lookup below.`);
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr(null);
+    setScanResult(null);
+    setUploading(true);
+    const fileQr = new Html5Qrcode('qr-file-reader');
+    try {
+      const decodedText = await fileQr.scanFile(file, false);
+      await submitToken(decodedText);
+    } catch (ex: any) {
+      setErr(`Could not read a QR code from that image (${ex?.message || ex}).`);
+    } finally {
+      try {
+        fileQr.clear();
+      } catch {
+        // ignore cleanup errors
+      }
+      setUploading(false);
     }
   };
 
@@ -103,18 +133,38 @@ export const CheckInView: React.FC = () => {
       <h2>Check-in Staff Console (QR & Manual)</h2>
       <div className="card" style={{ marginBottom: 16 }}>
         <label>Select Event</label>
-        <select value={eventId} onChange={(e) => setEventId(Number(e.target.value))}>
-          {events.map((ev) => (
-            <option key={ev.id} value={ev.id}>{ev.title}</option>
-          ))}
-        </select>
+        {events.length === 0 ? (
+          <p className="muted">No published events assigned to you for check-in.</p>
+        ) : (
+          <select value={eventId} onChange={(e) => setEventId(Number(e.target.value))}>
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>{ev.title}</option>
+            ))}
+          </select>
+        )}
 
         <div className="row" style={{ marginBottom: 12 }}>
-          <button className="btn" onClick={toggleCamera}>
+          <button className="btn" type="button" disabled={!eventId} onClick={toggleCamera}>
             {scanning ? 'Stop Camera Scanner' : 'Start Browser QR Camera'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handleImageUpload}
+          />
+          <button
+            className="btn secondary"
+            type="button"
+            disabled={!eventId || uploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {uploading ? 'Scanning Image...' : 'Upload QR Image'}
           </button>
         </div>
         <div id="qr-reader" style={{ width: 280, marginBottom: 12 }} />
+        <div id="qr-file-reader" style={{ display: 'none' }} />
 
         <form
           onSubmit={(e) => {
@@ -128,8 +178,9 @@ export const CheckInView: React.FC = () => {
             value={manualToken}
             onChange={(e) => setManualToken(e.target.value)}
             style={{ flex: 1, margin: 0 }}
+            disabled={!eventId}
           />
-          <button className="btn secondary" type="submit">Validate QR</button>
+          <button className="btn secondary" type="submit" disabled={!eventId}>Validate QR</button>
         </form>
       </div>
 

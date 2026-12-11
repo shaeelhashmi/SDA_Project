@@ -28,7 +28,7 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
 
   const load = async () => {
     const [evs, o, v, c] = await Promise.all([
-      api<EventItem[]>('/api/events?include_all=true'),
+      api<EventItem[]>('/api/events/managed'),
       api<{ id: number; name: string }[]>('/api/organizations'),
       api<{ id: number; name: string; capacity: number }[]>('/api/venues'),
       api<{ id: number; name: string }[]>('/api/organizations/categories'),

@@ -245,6 +245,31 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
     assert pub_res.status_code == 200
     assert pub_res.json()["status"] == "Published"
 
+    # Scoped /managed and /checkin views: another society's organizer cannot see ACM events
+    assert client.post(
+        "/api/auth/register",
+        json={"full_name": "AI Lead", "username": "ailead", "password": "password123"},
+    ).status_code == 201
+    ai_org = client.post(
+        "/api/organizations",
+        headers=admin_h,
+        json={"name": "AI Club", "org_type": "Society"},
+    )
+    assert ai_org.status_code == 201
+    assert client.post(
+        f"/api/organizations/{ai_org.json()['id']}/members",
+        headers=admin_h,
+        json={"username": "ailead", "role": "Lead"},
+    ).status_code == 200
+    ai_lead_h = _login(client, "ailead", "password123")
+    staff_h = _login(client, "staff", "password123")
+
+    assert client.get("/api/events/managed", headers=ai_lead_h).json() == []
+    assert client.get("/api/events/checkin", headers=ai_lead_h).json() == []
+    assert client.get("/api/events/managed", headers=admin_h).json() == []
+    assert any(e["id"] == ev1_id for e in client.get("/api/events/managed", headers=lead_h).json())
+    assert [e["id"] for e in client.get("/api/events/checkin", headers=staff_h).json()] == [ev1_id]
+
 
 def test_sync_waitlist_promotion_qr_checkin_and_passport(client: TestClient):
     s1_h = _login(client, "student", "password123")
