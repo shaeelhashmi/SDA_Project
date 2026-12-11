@@ -175,6 +175,24 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
     venue_id = venue_res.json()["id"]
 
     now = datetime.now(timezone.utc)
+    # Admins cannot create/manage events as organizers
+    admin_create = client.post(
+        "/api/events",
+        headers=admin_h,
+        json={
+            "host_organization_id": org_id,
+            "category_id": cat_id,
+            "venue_id": venue_id,
+            "title": "Admin Blocked Event",
+            "description": "Should fail",
+            "start_time": (now + timedelta(minutes=5)).isoformat(),
+            "end_time": (now + timedelta(hours=3)).isoformat(),
+            "registration_deadline": (now + timedelta(hours=2)).isoformat(),
+            "capacity": 1,
+        },
+    )
+    assert admin_create.status_code == 403
+
     # Create event 1 in Innovation Lab (capacity 40), set event capacity=1 to test waitlist
     ev_res = client.post(
         "/api/events",

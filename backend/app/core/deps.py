@@ -32,7 +32,7 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 
 def user_can_manage_org(db: Session, user: User, org_id: int) -> bool:
     if user.platform_role == "Admin":
-        return True
+        return False
     m = (
         db.query(Membership)
         .filter(
@@ -64,7 +64,7 @@ def user_is_org_lead(db: Session, user: User, org_id: int) -> bool:
 
 def user_can_manage_event(db: Session, user: User, event_id: int, host_org_id: int) -> bool:
     if user.platform_role == "Admin":
-        return True
+        return False
     if user_can_manage_org(db, user, host_org_id):
         return True
     tm = (

@@ -30,7 +30,13 @@ body {
   flex-wrap: wrap;
   gap: 12px;
 }
-.topbar-brand { font-weight: 700; font-size: 1.1rem; letter-spacing: 0.3px; }
+.topbar-brand {
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.3px;
+  text-decoration: none;
+  color: inherit;
+}
 .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .nav-btn {
   background: transparent;
@@ -40,6 +46,9 @@ body {
   border-radius: 6px;
   cursor: pointer;
   font-size: 0.9rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 .nav-btn.active, .nav-btn:hover {
   background: #1e293b;

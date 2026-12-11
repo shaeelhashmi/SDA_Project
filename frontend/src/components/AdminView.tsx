@@ -4,6 +4,7 @@ import { EventItem } from '../types';
 
 export const AdminView: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [outbox, setOutbox] = useState<any>(null);
   const [logs, setLogs] = useState<any[]>([]);
@@ -12,17 +13,25 @@ export const AdminView: React.FC = () => {
   const [venueName, setVenueName] = useState('');
   const [venueLoc, setVenueLoc] = useState('');
   const [venueCap, setVenueCap] = useState(100);
+  const [assignOrgId, setAssignOrgId] = useState<number>(0);
+  const [assignUsername, setAssignUsername] = useState('');
+  const [assignRole, setAssignRole] = useState<'Lead' | 'Organizer'>('Lead');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = async () => {
-    const [evs, st, ob, lg] = await Promise.all([
+    const [evs, orgList, st, ob, lg] = await Promise.all([
       api<EventItem[]>('/api/events?include_all=true'),
+      api<{ id: number; name: string }[]>('/api/organizations'),
       api('/api/reporting/university'),
       api('/api/audit/outbox'),
       api('/api/audit/logs'),
     ]);
     setEvents(evs);
+    setOrgs(orgList);
+    if (orgList.length > 0 && !orgList.some((o) => o.id === assignOrgId)) {
+      setAssignOrgId(orgList[0].id);
+    }
     setStats(st);
     setOutbox(ob);
     setLogs(lg);
@@ -70,6 +79,7 @@ export const AdminView: React.FC = () => {
 
   const createVenue = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErr(null);
     await api('/api/venues', {
       method: 'POST',
       body: JSON.stringify({ name: venueName, location: venueLoc, capacity: Number(venueCap) }),
@@ -78,6 +88,23 @@ export const AdminView: React.FC = () => {
     setVenueLoc('');
     setMsg('Venue created.');
     await load();
+  };
+
+  const assignMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setMsg(null);
+    try {
+      await api(`/api/organizations/${assignOrgId}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ username: assignUsername.trim(), role: assignRole }),
+      });
+      setMsg(`Assigned ${assignUsername.trim()} as ${assignRole}.`);
+      setAssignUsername('');
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
   };
 
   return (
@@ -152,6 +179,27 @@ export const AdminView: React.FC = () => {
             <input placeholder="Location" value={venueLoc} onChange={(e) => setVenueLoc(e.target.value)} required />
             <input type="number" placeholder="Capacity" value={venueCap} onChange={(e) => setVenueCap(Number(e.target.value))} required />
             <button className="btn sm" type="submit">Create Venue</button>
+          </form>
+        </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Assign Society Lead / Organizer</h3>
+          <form onSubmit={assignMember}>
+            <select value={assignOrgId} onChange={(e) => setAssignOrgId(Number(e.target.value))} required>
+              {orgs.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+            <input
+              placeholder="Username (e.g. alex2026)"
+              value={assignUsername}
+              onChange={(e) => setAssignUsername(e.target.value)}
+              required
+            />
+            <select value={assignRole} onChange={(e) => setAssignRole(e.target.value as 'Lead' | 'Organizer')}>
+              <option value="Lead">Lead</option>
+              <option value="Organizer">Organizer</option>
+            </select>
+            <button className="btn sm" type="submit" disabled={!assignOrgId}>Assign Member</button>
           </form>
         </div>
       </div>

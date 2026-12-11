@@ -37,10 +37,7 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
     setOrgs(o);
     setVenues(v);
     setCats(c);
-    const availableOrgs =
-      user.platform_role === 'Admin'
-        ? o
-        : o.filter((org) => user.memberships.some((m) => m.organization_id === org.id));
+    const availableOrgs = o.filter((org) => user.memberships.some((m) => m.organization_id === org.id));
     if (availableOrgs.length > 0 && !availableOrgs.some((org) => org.id === orgId)) {
       setOrgId(availableOrgs[0].id);
     }
@@ -158,12 +155,11 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
             <div style={{ flex: 1, minWidth: 160 }}>
               <label>Society</label>
               <select value={orgId} onChange={(e) => setOrgId(Number(e.target.value))}>
-                {(user.platform_role === 'Admin'
-                  ? orgs
-                  : orgs.filter((o) => user.memberships.some((m) => m.organization_id === o.id))
-                ).map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
+                {orgs
+                  .filter((o) => user.memberships.some((m) => m.organization_id === o.id))
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
               </select>
             </div>
             <div style={{ flex: 1, minWidth: 160 }}>

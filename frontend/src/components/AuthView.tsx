@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, setToken } from '../api';
 import { User } from '../types';
 
 interface Props {
+  mode: 'login' | 'register';
   onAuthSuccess: (user: User) => void;
 }
 
 const USERNAME_PATTERN = /^[A-Za-z0-9]{3,32}$/;
 
-export const AuthView: React.FC<Props> = ({ onAuthSuccess }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+export const AuthView: React.FC<Props> = ({ mode, onAuthSuccess }) => {
+  const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -44,6 +46,7 @@ export const AuthView: React.FC<Props> = ({ onAuthSuccess }) => {
           });
       setToken(data.access_token);
       onAuthSuccess(data.user);
+      navigate('/discover', { replace: true });
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -99,7 +102,7 @@ export const AuthView: React.FC<Props> = ({ onAuthSuccess }) => {
             type="button"
             onClick={() => {
               setError(null);
-              setMode(mode === 'login' ? 'register' : 'login');
+              navigate(mode === 'login' ? '/register' : '/login');
             }}
           >
             {mode === 'login' ? 'Need a student account? Register' : 'Already have an account? Sign In'}
