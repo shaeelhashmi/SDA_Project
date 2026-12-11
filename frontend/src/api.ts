@@ -25,7 +25,13 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     let detail = `Request failed (${res.status})`;
     try {
       const err = await res.json();
-      detail = err.detail || detail;
+      if (Array.isArray(err.detail)) {
+        detail = err.detail
+          .map((item: any) => String(item?.msg || JSON.stringify(item)).replace(/^Value error,\s*/i, ''))
+          .join('; ');
+      } else if (err.detail) {
+        detail = err.detail;
+      }
     } catch {
       // ignore
     }

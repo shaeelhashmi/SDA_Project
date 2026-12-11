@@ -154,7 +154,7 @@ def list_event_participants(
             "registration_id": r.id,
             "student_id": r.student_id,
             "full_name": r.student.full_name if r.student else None,
-            "email": r.student.email if r.student else None,
+            "username": r.student.username if r.student else None,
             "university_id": r.student.university_id if r.student else None,
             "status": r.status,
             "registered_at": _ensure_aware(r.registered_at).isoformat(),

@@ -32,12 +32,12 @@ class CSVExporter(ReportExporter):
     def export(self, event: Event, rows: List[Registration]) -> tuple[bytes, str, str]:
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow(["Registration ID", "Student Name", "Email", "University ID", "Status", "Registered At"])
+        writer.writerow(["Registration ID", "Student Name", "Username", "University ID", "Status", "Registered At"])
         for r in rows:
             writer.writerow([
                 r.id,
                 r.student.full_name if r.student else "",
-                r.student.email if r.student else "",
+                r.student.username if r.student else "",
                 r.student.university_id if r.student else "",
                 r.status,
                 r.registered_at.isoformat(),
@@ -59,7 +59,7 @@ class PDFExporter(ReportExporter):
                 p.showPage()
                 y = 750
             name = r.student.full_name if r.student else "Unknown"
-            uid = r.student.university_id if r.student else "-"
+            uid = (r.student.university_id or r.student.username) if r.student else "-"
             p.drawString(40, y, f"#{r.id} | {name} ({uid}) | Status: {r.status}")
             y -= 16
         p.save()

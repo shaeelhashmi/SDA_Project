@@ -5,63 +5,113 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-os.environ["DATABASE_URL"] = "sqlite:///./test_uems.db"
+TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test_uems.db")
+os.environ["DATABASE_URL"] = TEST_DB_URL
 os.environ["RABBITMQ_URL"] = ""
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app.core.database import Base, engine
+from sqlalchemy.engine.url import make_url
+
+from app.core.database import Base, build_engine_kwargs, engine, normalize_database_url
 from app.main import app
 
 
 @pytest.fixture(scope="module")
 def client():
-    if os.path.exists("test_uems.db"):
+    is_sqlite = TEST_DB_URL.startswith("sqlite")
+    if is_sqlite and os.path.exists("test_uems.db"):
         os.remove("test_uems.db")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     with TestClient(app) as c:
         yield c
     engine.dispose()
-    if os.path.exists("test_uems.db"):
+    if is_sqlite and os.path.exists("test_uems.db"):
         os.remove("test_uems.db")
 
 
-def _login(client: TestClient, email: str, password: str) -> dict:
-    res = client.post("/api/auth/login", json={"email": email, "password": password})
+def _login(client: TestClient, username: str, password: str) -> dict:
+    res = client.post("/api/auth/login", json={"username": username, "password": password})
     assert res.status_code == 200, res.text
     token = res.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_university_email_enforcement(client: TestClient):
-    res = client.post(
-        "/api/auth/register",
-        json={
-            "email": "outsider@gmail.com",
-            "full_name": "Outsider",
-            "university_id": "EXT-1",
-            "password": "password123",
-        },
+def test_supabase_database_url_normalization_and_engine_kwargs():
+    assert (
+        normalize_database_url("postgres://u:p@host:6543/postgres")
+        == "postgresql+psycopg://u:p@host:6543/postgres"
     )
-    assert res.status_code == 400
+    assert (
+        normalize_database_url("postgresql://u:p@host:6543/postgres")
+        == "postgresql+psycopg://u:p@host:6543/postgres"
+    )
+
+    supa_kwargs = build_engine_kwargs(
+        "postgresql+psycopg://postgres.ref:pw@aws-0-us-east-1.pooler.supabase.com:6543/postgres"
+    )
+    assert supa_kwargs["connect_args"]["prepare_threshold"] is None
+    assert supa_kwargs["connect_args"]["sslmode"] == "require"
+
+    local_kwargs = build_engine_kwargs("postgresql+psycopg://u:p@localhost:5432/postgres")
+    assert local_kwargs["connect_args"]["prepare_threshold"] is None
+    assert "sslmode" not in local_kwargs["connect_args"]
+
+    raw_special = normalize_database_url(
+        "postgresql://postgres:abc@!%^&&*&&^@db.example.supabase.co:5432/postgres"
+    )
+    parsed_special = make_url(raw_special)
+    assert parsed_special.host == "db.example.supabase.co"
+    assert parsed_special.port == 5432
+    assert parsed_special.password == "abc@!%^&&*&&^"
+
+    already_encoded = normalize_database_url(
+        "postgresql://postgres:abc%40123%23@db.example.supabase.co:5432/postgres"
+    )
+    parsed_encoded = make_url(already_encoded)
+    assert parsed_encoded.password == "abc@123#"
+
+
+def test_username_registration_validation(client: TestClient):
+    for bad_username in ["outsider@gmail.com", "bad_user", "user-1", "has space", "ab"]:
+        res = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Bad User",
+                "username": bad_username,
+                "password": "password123",
+            },
+        )
+        assert res.status_code == 422, f"Expected 422 for {bad_username}, got {res.status_code}"
 
     res2 = client.post(
         "/api/auth/register",
         json={
-            "email": "ayesha@university.edu",
             "full_name": "Ayesha Noor",
-            "university_id": "CS-2024-200",
+            "username": "ayesha2024",
             "password": "password123",
         },
     )
-    assert res2.status_code == 201
-    assert res2.json()["user"]["email"] == "ayesha@university.edu"
+    assert res2.status_code == 201, res2.text
+    assert res2.json()["user"]["username"] == "ayesha2024"
+    assert res2.json()["user"]["university_id"] is None
+
+    dup = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Duplicate User",
+            "username": "Ayesha2024",
+            "password": "password123",
+        },
+    )
+    assert dup.status_code == 409
 
 
 def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
-    lead_h = _login(client, "lead@university.edu", "lead123")
-    admin_h = _login(client, "admin@university.edu", "admin123")
+    assert client.get("/api/events").json() == []
+    lead_h = _login(client, "lead", "lead123")
+    admin_h = _login(client, "admin", "admin123")
 
     now = datetime.now(timezone.utc)
     # Create event 1 in Innovation Lab (capacity 40), set event capacity=1 to test waitlist
@@ -118,10 +168,10 @@ def test_event_lifecycle_venue_conflict_and_capacity_guard(client: TestClient):
 
 
 def test_sync_waitlist_promotion_qr_checkin_and_passport(client: TestClient):
-    s1_h = _login(client, "student@university.edu", "student123")
-    s2_h = _login(client, "ayesha@university.edu", "password123")
-    staff_h = _login(client, "staff@university.edu", "staff123")
-    lead_h = _login(client, "lead@university.edu", "lead123")
+    s1_h = _login(client, "student", "student123")
+    s2_h = _login(client, "ayesha2024", "password123")
+    staff_h = _login(client, "staff", "staff123")
+    lead_h = _login(client, "lead", "lead123")
 
     # Find AI Hackathon (capacity 1)
     events = client.get("/api/events?search=AI Hackathon").json()

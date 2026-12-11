@@ -6,7 +6,7 @@ export interface Membership {
 
 export interface User {
   id: number;
-  email: string;
+  username: string;
   full_name: string;
   university_id: string | null;
   platform_role: 'Admin' | 'Student';
@@ -40,7 +40,7 @@ export interface EventItem {
     id: number;
     user_id: number;
     full_name: string | null;
-    email: string | null;
+    username: string | null;
     role: string;
     contribution_verified: boolean;
   }[];

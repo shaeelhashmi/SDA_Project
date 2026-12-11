@@ -136,7 +136,7 @@ export const CheckInView: React.FC = () => {
       {err && <div className="alert error">{err}</div>}
       {scanResult && (
         <div className="alert success">
-          <strong>Check-in Recorded!</strong> Verify Student Identity: <strong>{scanResult.student?.full_name}</strong> ({scanResult.student?.university_id})
+          <strong>Check-in Recorded!</strong> Verify Student Identity: <strong>{scanResult.student?.full_name}</strong> ({scanResult.student?.university_id || scanResult.student?.username})
         </div>
       )}
 
@@ -146,7 +146,7 @@ export const CheckInView: React.FC = () => {
           <thead>
             <tr>
               <th>Name</th>
-              <th>University ID</th>
+              <th>Username / ID</th>
               <th>Status</th>
               <th>Action</th>
             </tr>
@@ -155,7 +155,7 @@ export const CheckInView: React.FC = () => {
             {participants.map((p) => (
               <tr key={p.registration_id}>
                 <td>{p.full_name}</td>
-                <td>{p.university_id}</td>
+                <td>{p.university_id || p.username}</td>
                 <td><span className="badge blue">{p.status}</span></td>
                 <td>
                   {p.status === 'Confirmed' && (

@@ -120,7 +120,7 @@ def _perform_checkin(db: Session, ev: Event, reg: Registration, staff: User) -> 
             "id": student.id,
             "full_name": student.full_name,
             "university_id": student.university_id,
-            "email": student.email,
+            "username": student.username,
         }
         if student
         else None,

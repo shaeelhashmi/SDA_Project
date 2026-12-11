@@ -75,7 +75,7 @@ class EmailChannel(NotificationChannel):
     def send(self, db: Session, user_id: int, source_event_id: str, notif_type: str, title: str, message: str) -> None:
         user = db.query(User).filter(User.id == user_id).first()
         if user:
-            logger.info("[EMAIL -> %s] %s: %s", user.email, title, message)
+            logger.info("[EMAIL -> %s] %s: %s", user.username, title, message)
 
 
 _in_app_channel = InAppChannel()

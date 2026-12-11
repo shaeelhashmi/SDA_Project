@@ -28,11 +28,11 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(dk.hex(), expected_hex)
 
 
-def create_access_token(user_id: int, email: str, platform_role: str) -> str:
+def create_access_token(user_id: int, username: str, platform_role: str) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
-        "email": email,
+        "username": username,
         "role": platform_role,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),

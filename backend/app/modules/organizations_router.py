@@ -18,7 +18,7 @@ class OrgCreate(BaseModel):
 
 
 class MemberAssign(BaseModel):
-    user_email: str
+    username: str
     role: str = "Organizer"  # Lead | Organizer
 
 
@@ -98,7 +98,7 @@ def list_members(org_id: int, user: User = Depends(get_current_user), db: Sessio
             "id": m.id,
             "user_id": m.user_id,
             "full_name": m.user.full_name,
-            "email": m.user.email,
+            "username": m.user.username,
             "role": m.role,
         }
         for m in members
@@ -114,7 +114,7 @@ def assign_member(
 ):
     if not user_is_org_lead(db, user, org_id):
         raise HTTPException(status_code=403, detail="Only Organization Lead or Admin can assign members")
-    target_user = db.query(User).filter(User.email == body.user_email.lower()).first()
+    target_user = db.query(User).filter(User.username == body.username.strip().lower()).first()
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
     if body.role not in {"Lead", "Organizer"}:

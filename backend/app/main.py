@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, engine
+from app.core.database import Base, SessionLocal, enable_rls_on_postgres, engine
 from app.modules import (
     attendance_router,
     audit_router,
@@ -25,6 +25,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    enable_rls_on_postgres(engine)
     register_all_subscribers()
     db = SessionLocal()
     try:
@@ -61,6 +62,3 @@ app.include_router(passport_router.router)
 app.include_router(audit_router.router)
 
 
-@app.get("/api/health")
-def health():
-    return {"status": "ok", "version": settings.app_version}

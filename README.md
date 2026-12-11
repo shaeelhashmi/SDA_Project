@@ -12,35 +12,41 @@
 
 ---
 
-## Quick Start (Local Development — Zero External Services Needed)
+## Quick Start (Supabase PostgreSQL)
 
-### 1. Start the Backend (FastAPI)
-```powershell
+### 1. Configure `backend/.env`
+Copy `backend/.env.example` to `backend/.env` and fill in your Supabase PostgreSQL connection string (Transaction Pooler URI from **Supabase Dashboard → Connect → Transaction pooler**):
+```bash
+cp backend/.env.example backend/.env
+```
+
+### 2. Start the Backend (FastAPI)
+```bash
 cd backend
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
+./env/bin/uvicorn app.main:app --reload --port 8001
 ```
 * API Docs: `http://localhost:8001/docs`
-* Runs with SQLite + in-process Pub/Sub Outbox by default, or switch to PostgreSQL + RabbitMQ via `.env` (`DATABASE_URL`, `RABBITMQ_URL`).
+* Creates tables in Supabase `public` schema, enables Row Level Security (RLS), and seeds demo data on first startup.
 
-### 2. Start the Frontend (React)
-```powershell
+### 3. Start the Frontend (React)
+```bash
 cd frontend
-npm.cmd run dev
+npm run dev
 ```
 * Open `http://localhost:5173` in your browser.
 
-### 3. Run Automated Tests
-```powershell
+### 4. Run Automated Tests
+```bash
 cd backend
-.\.venv\Scripts\python.exe -m pytest -v
+./env/bin/python -m pytest -v
 ```
 
 ---
 
 ## Demo Accounts (Pre-seeded)
-| Role | Email | Password |
+| Role | Username | Password |
 | :--- | :--- | :--- |
-| **Admin** | `admin@university.edu` | `admin123` |
-| **Society Lead (ACM)** | `lead@university.edu` | `lead123` |
-| **Check-in Staff** | `staff@university.edu` | `staff123` |
-| **Student** | `student@university.edu` | `student123` |
+| **Admin** | `admin` | `admin123` |
+| **Society Lead (ACM)** | `lead` | `lead123` |
+| **Check-in Staff** | `staff` | `staff123` |
+| **Student** | `student` | `student123` |

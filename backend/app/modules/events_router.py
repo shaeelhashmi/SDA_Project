@@ -61,7 +61,7 @@ class CoHostInvite(BaseModel):
 
 
 class TeamAssign(BaseModel):
-    user_email: str
+    username: str
     organization_id: int
     role: str = "EventManager"  # EventManager | CheckInStaff
     permissions: str = "manage"
@@ -124,7 +124,7 @@ def serialize_event(db: Session, ev: Event) -> dict:
                 "id": t.id,
                 "user_id": t.user_id,
                 "full_name": t.user.full_name if t.user else None,
-                "email": t.user.email if t.user else None,
+                "username": t.user.username if t.user else None,
                 "organization_id": t.organization_id,
                 "role": t.role,
                 "permissions": t.permissions,
@@ -585,7 +585,7 @@ def assign_team_member(
         raise HTTPException(status_code=403, detail="Not authorized")
     if body.role not in {"EventManager", "CheckInStaff"}:
         raise HTTPException(status_code=400, detail="Role must be EventManager or CheckInStaff")
-    target = db.query(User).filter(User.email == body.user_email.lower()).first()
+    target = db.query(User).filter(User.username == body.username.strip().lower()).first()
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
 

@@ -181,7 +181,7 @@ export const StudentHubView: React.FC = () => {
         {verifyResult && (
           <div className={`alert ${verifyResult.valid ? 'success' : 'error'}`} style={{ marginTop: 10 }}>
             {verifyResult.valid
-              ? `Verified: ${verifyResult.student_name} (${verifyResult.university_id}) — ${verifyResult.event_title} [${verifyResult.participation_type}]`
+              ? `Verified: ${verifyResult.student_name} (${verifyResult.university_id || verifyResult.username}) — ${verifyResult.event_title} [${verifyResult.participation_type}]`
               : `Invalid: ${verifyResult.error || 'Revoked'}`}
           </div>
         )}

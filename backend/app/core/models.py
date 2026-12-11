@@ -26,7 +26,7 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    email = Column(String(255), unique=True, nullable=False, index=True)
+    username = Column(String(64), unique=True, nullable=False, index=True)
     full_name = Column(String(255), nullable=False)
     university_id = Column(String(64), unique=True, nullable=True)
     password_hash = Column(String(255), nullable=False)
@@ -51,8 +51,8 @@ class Membership(Base):
     __table_args__ = (UniqueConstraint("organization_id", "user_id", name="uq_org_user"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     role = Column(String(32), nullable=False, default="Organizer")  # Lead | Organizer
     status = Column(String(32), nullable=False, default="Active")  # Active | Removed
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -86,18 +86,18 @@ class Event(Base):
     __tablename__ = "events"
 
     id = Column(Integer, primary_key=True, index=True)
-    host_organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False)
-    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
-    venue_id = Column(Integer, ForeignKey("venues.id"), nullable=False)
+    host_organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False, index=True)
+    venue_id = Column(Integer, ForeignKey("venues.id"), nullable=False, index=True)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=False)
     start_time = Column(DateTime(timezone=True), nullable=False)
     end_time = Column(DateTime(timezone=True), nullable=False)
     registration_deadline = Column(DateTime(timezone=True), nullable=False)
     capacity = Column(Integer, nullable=False)
-    status = Column(String(32), nullable=False, default="Draft")  # Draft|Submitted|Approved|Published|Completed|Cancelled
+    status = Column(String(32), nullable=False, default="Draft", index=True)  # Draft|Submitted|Approved|Published|Completed|Cancelled
     version = Column(Integer, nullable=False, default=1)
-    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     host_organization = relationship("Organization")
@@ -109,8 +109,8 @@ class VenueReservation(Base):
     __tablename__ = "venue_reservations"
 
     id = Column(Integer, primary_key=True, index=True)
-    venue_id = Column(Integer, ForeignKey("venues.id"), nullable=False)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
+    venue_id = Column(Integer, ForeignKey("venues.id"), nullable=False, index=True)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
     start_time = Column(DateTime(timezone=True), nullable=False)
     end_time = Column(DateTime(timezone=True), nullable=False)
     status = Column(String(32), nullable=False, default="Confirmed")  # Confirmed | Released
@@ -122,8 +122,8 @@ class EventOrganization(Base):
     __table_args__ = (UniqueConstraint("event_id", "organization_id", name="uq_event_cohost"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
     collaboration_status = Column(String(32), nullable=False, default="Invited")  # Invited|Accepted|Declined|Removed
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -133,9 +133,9 @@ class EventTeamMember(Base):
     __table_args__ = (UniqueConstraint("event_id", "user_id", name="uq_event_team_user"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False, index=True)
     role = Column(String(32), nullable=False)  # EventManager | CheckInStaff
     permissions = Column(String(255), nullable=False, default="manage")  # comma-separated scoped perms
     status = Column(String(32), nullable=False, default="Active")  # Active | Removed
@@ -149,8 +149,8 @@ class Approval(Base):
     __tablename__ = "approvals"
 
     id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    reviewer_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    reviewer_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     decision = Column(String(32), nullable=False)  # Approved | Rejected
     reason = Column(Text, nullable=True)
     event_version = Column(Integer, nullable=False)
@@ -166,8 +166,8 @@ class Registration(Base):
     __table_args__ = (UniqueConstraint("event_id", "student_id", name="uq_reg_event_student"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     status = Column(String(32), nullable=False, default="Confirmed")  # Confirmed|Waitlisted|Offered|Cancelled|Expired|Attended|NoShow
     registered_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -180,8 +180,8 @@ class WaitlistEntry(Base):
     __table_args__ = (UniqueConstraint("event_id", "student_id", name="uq_waitlist_event_student"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     status = Column(String(32), nullable=False, default="Waiting")  # Waiting | Offered | Promoted | Left | Expired
     joined_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -192,9 +192,9 @@ class SeatOffer(Base):
     __tablename__ = "seat_offers"
 
     id = Column(Integer, primary_key=True, index=True)
-    waitlist_entry_id = Column(Integer, ForeignKey("waitlist_entries.id", ondelete="CASCADE"), nullable=False)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    waitlist_entry_id = Column(Integer, ForeignKey("waitlist_entries.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     status = Column(String(32), nullable=False, default="Pending")  # Pending | Accepted | Declined | Expired | Cancelled
     expires_at = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -220,10 +220,10 @@ class Attendance(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     registration_id = Column(Integer, ForeignKey("registrations.id", ondelete="CASCADE"), unique=True, nullable=False)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
-    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     status = Column(String(32), nullable=False, default="Present")  # Present | Revoked
-    marked_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    marked_by = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     correction_reason = Column(Text, nullable=True)
     check_in_time = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -236,9 +236,9 @@ class Subscription(Base):
     __tablename__ = "subscriptions"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True)
-    category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -247,7 +247,7 @@ class Notification(Base):
     __table_args__ = (UniqueConstraint("deduplication_key", name="uq_notif_dedup"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     source_event_id = Column(String(64), nullable=False)
     notif_type = Column(String(64), nullable=False)
     title = Column(String(255), nullable=False)
@@ -284,8 +284,8 @@ class ActivityEntry(Base):
     __table_args__ = (UniqueConstraint("source_type", "source_id", name="uq_passport_source"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
+    student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_id = Column(Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
     participation_type = Column(String(32), nullable=False)  # Attendee | Organizer
     source_type = Column(String(32), nullable=False)  # Attendance | EventTeamMember
     source_id = Column(Integer, nullable=False)
@@ -306,7 +306,7 @@ class OutboxEvent(Base):
     event_type = Column(String(128), nullable=False)
     correlation_id = Column(String(64), nullable=False)
     payload_json = Column(Text, nullable=False)
-    status = Column(String(32), nullable=False, default="Pending")  # Pending | Published | DeadLetter
+    status = Column(String(32), nullable=False, default="Pending", index=True)  # Pending | Published | DeadLetter
     retry_count = Column(Integer, nullable=False, default=0)
     last_error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

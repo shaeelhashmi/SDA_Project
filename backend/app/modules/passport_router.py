@@ -42,7 +42,7 @@ def my_passport(user: User = Depends(get_current_user), db: Session = Depends(ge
             "id": user.id,
             "full_name": user.full_name,
             "university_id": user.university_id,
-            "email": user.email,
+            "username": user.username,
         },
         "entries": [_serialize_entry(db, e) for e in entries],
     }
@@ -61,7 +61,7 @@ def export_passport_pdf(user: User = Depends(get_current_user), db: Session = De
     p.setFont("Helvetica-Bold", 15)
     p.drawString(40, 750, "UEMS Verified Student Activity Passport")
     p.setFont("Helvetica", 11)
-    p.drawString(40, 730, f"Student: {user.full_name} ({user.university_id or user.email})")
+    p.drawString(40, 730, f"Student: {user.full_name} ({user.university_id or user.username})")
     p.drawString(40, 714, f"Exported: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
 
     y = 680
@@ -102,6 +102,7 @@ def verify_passport_code(code: str, db: Session = Depends(get_db)):
         "verification_code": entry.verification_code,
         "student_name": student.full_name if student else None,
         "university_id": student.university_id if student else None,
+        "username": student.username if student else None,
         "event_title": ev.title if ev else None,
         "organization_name": ev.host_organization.name if ev and ev.host_organization else None,
         "participation_type": entry.participation_type,
