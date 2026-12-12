@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin, user_is_org_lead
 from app.core.events import flush_outbox, record_outbox_event
-from app.core.models import Category, Membership, Organization, User
+from app.core.models import Category, Event, EventOrganization, Membership, Organization, User
 
 router = APIRouter(prefix="/api/organizations", tags=["Organizations"])
 
@@ -142,6 +142,33 @@ def assign_member(
     if body.role not in {"Lead", "Organizer"}:
         raise HTTPException(status_code=400, detail="Role must be Lead or Organizer")
 
+    replaced_lead: Optional[str] = None
+    if body.role == "Lead":
+        old_leads = (
+            db.query(Membership)
+            .filter(
+                Membership.organization_id == org_id,
+                Membership.role == "Lead",
+                Membership.status == "Active",
+                Membership.user_id != target_user.id,
+            )
+            .all()
+        )
+        for old_lead in old_leads:
+            old_lead.status = "Removed"
+            if old_lead.user:
+                replaced_lead = old_lead.user.username
+            record_outbox_event(
+                db,
+                "MemberChanged",
+                {
+                    "actor_id": user.id,
+                    "organization_id": org_id,
+                    "user_id": old_lead.user_id,
+                    "role": "Removed",
+                },
+            )
+
     existing = (
         db.query(Membership)
         .filter(Membership.organization_id == org_id, Membership.user_id == target_user.id)
@@ -165,7 +192,12 @@ def assign_member(
     )
     db.commit()
     flush_outbox(db)
-    return {"message": "Member updated", "user_id": target_user.id, "role": body.role}
+    return {
+        "message": "Member updated",
+        "user_id": target_user.id,
+        "role": body.role,
+        "replaced_lead": replaced_lead,
+    }
 
 
 @router.delete("/{org_id}/members/{target_user_id}")
@@ -193,3 +225,31 @@ def remove_member(
     db.commit()
     flush_outbox(db)
     return {"message": "Member removed"}
+
+
+@router.get("/{org_id}/cohosts")
+def list_cohost_invitations(
+    org_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not user_is_org_lead(db, user, org_id):
+        raise HTTPException(status_code=403, detail="Only Organization Lead or Admin can view co-host invitations")
+    rows = (
+        db.query(EventOrganization, Event)
+        .join(Event, Event.id == EventOrganization.event_id)
+        .filter(EventOrganization.organization_id == org_id)
+        .order_by(EventOrganization.id.desc())
+        .all()
+    )
+    return [
+        {
+            "id": eo.id,
+            "event_id": ev.id,
+            "event_title": ev.title,
+            "host_organization_name": ev.host_organization.name if ev.host_organization else None,
+            "start_time": ev.start_time.isoformat(),
+            "collaboration_status": eo.collaboration_status,
+        }
+        for eo, ev in rows
+    ]

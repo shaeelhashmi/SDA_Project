@@ -6,8 +6,6 @@ export const StudentHubView: React.FC = () => {
   const [regs, setRegs] = useState<RegistrationItem[]>([]);
   const [passport, setPassport] = useState<PassportEntry[]>([]);
   const [qrImages, setQrImages] = useState<Record<number, string>>({});
-  const [verifyCode, setVerifyCode] = useState('');
-  const [verifyResult, setVerifyResult] = useState<any>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -68,17 +66,6 @@ export const StudentHubView: React.FC = () => {
     a.href = url;
     a.download = 'uems_activity_passport.pdf';
     a.click();
-  };
-
-  const verifyPassport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setVerifyResult(null);
-    try {
-      const res = await api(`/api/passport/verify/${verifyCode.trim()}`);
-      setVerifyResult(res);
-    } catch (err: any) {
-      setVerifyResult({ valid: false, error: err.message });
-    }
   };
 
   return (
@@ -167,23 +154,6 @@ export const StudentHubView: React.FC = () => {
               ))}
             </tbody>
           </table>
-        )}
-
-        <form onSubmit={verifyPassport} className="row" style={{ marginTop: 16 }}>
-          <input
-            placeholder="Verify a Passport Code (e.g. UEMS-XXXX)"
-            value={verifyCode}
-            onChange={(e) => setVerifyCode(e.target.value)}
-            style={{ maxWidth: 280, margin: 0 }}
-          />
-          <button className="btn secondary sm" type="submit">Verify Code</button>
-        </form>
-        {verifyResult && (
-          <div className={`alert ${verifyResult.valid ? 'success' : 'error'}`} style={{ marginTop: 10 }}>
-            {verifyResult.valid
-              ? `Verified: ${verifyResult.student_name} (${verifyResult.university_id || verifyResult.username}) — ${verifyResult.event_title} [${verifyResult.participation_type}]`
-              : `Invalid: ${verifyResult.error || 'Revoked'}`}
-          </div>
         )}
       </div>
     </div>

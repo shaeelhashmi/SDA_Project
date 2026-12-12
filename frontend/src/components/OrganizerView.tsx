@@ -33,6 +33,18 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  const leadMemberships = user.memberships.filter((m) => m.role === 'Lead');
+  const [leadOrgId, setLeadOrgId] = useState<number>(leadMemberships[0]?.organization_id || 0);
+  const [orgMembers, setOrgMembers] = useState<
+    { id: number; user_id: number; full_name: string; username: string; role: string }[]
+  >([]);
+  const [cohostInvites, setCohostInvites] = useState<
+    { id: number; event_id: number; event_title: string; host_organization_name: string | null; start_time: string; collaboration_status: string }[]
+  >([]);
+  const [memberUsername, setMemberUsername] = useState('');
+  const [memberRole, setMemberRole] = useState<'Lead' | 'Organizer'>('Organizer');
+  const [cohostTargetByEvent, setCohostTargetByEvent] = useState<Record<number, number>>({});
+
   const load = async () => {
     const [evs, o, v, c] = await Promise.all([
       api<EventItem[]>('/api/events/managed'),
@@ -58,11 +70,28 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
       const m = await api(`/api/reporting/events/${selectedMetrics.event_id}`).catch(() => null);
       if (m) setSelectedMetrics(m);
     }
+    if (leadMemberships.length > 0) {
+      const activeLeadOrg = leadMemberships.some((m) => m.organization_id === leadOrgId)
+        ? leadOrgId
+        : leadMemberships[0].organization_id;
+      if (activeLeadOrg !== leadOrgId) setLeadOrgId(activeLeadOrg);
+      await loadLeadData(activeLeadOrg);
+    }
+  };
+
+  const loadLeadData = async (targetOrgId: number) => {
+    if (!targetOrgId) return;
+    const [mems, invs] = await Promise.all([
+      api<any[]>(`/api/organizations/${targetOrgId}/members`),
+      api<any[]>(`/api/organizations/${targetOrgId}/cohosts`),
+    ]);
+    setOrgMembers(mems);
+    setCohostInvites(invs);
   };
 
   useEffect(() => {
     load().catch((e) => setErr(e.message));
-  }, [liveTick]);
+  }, [liveTick, leadOrgId]);
 
   const checkAvailability = async () => {
     if (!start || !end) return;
@@ -185,6 +214,85 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
     a.href = url;
     a.download = `event_${id}_report.${fmt}`;
     a.click();
+  };
+
+  const addOrUpdateMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetOrgId = leadOrgId || leadMemberships[0]?.organization_id;
+    if (!targetOrgId) return;
+    const currentLead = orgMembers.find((m) => m.role === 'Lead');
+    if (
+      memberRole === 'Lead' &&
+      currentLead &&
+      currentLead.username.toLowerCase() !== memberUsername.trim().toLowerCase()
+    ) {
+      const ok = window.confirm(
+        `Warning: "${currentLead.full_name}" (${currentLead.username}) is already the Lead. Assigning "${memberUsername.trim()}" as Lead will remove them as Lead. Continue?`
+      );
+      if (!ok) return;
+    }
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api<{ replaced_lead?: string | null }>(`/api/organizations/${targetOrgId}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ username: memberUsername.trim(), role: memberRole }),
+      });
+      setMsg(
+        res.replaced_lead
+          ? `Assigned ${memberUsername.trim()} as ${memberRole} (replaced previous lead ${res.replaced_lead}).`
+          : `Assigned ${memberUsername.trim()} as ${memberRole}.`
+      );
+      setMemberUsername('');
+      await loadLeadData(targetOrgId);
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  const removeMember = async (targetUserId: number, username: string) => {
+    const targetOrgId = leadOrgId || leadMemberships[0]?.organization_id;
+    if (!targetOrgId) return;
+    setErr(null);
+    setMsg(null);
+    try {
+      await api(`/api/organizations/${targetOrgId}/members/${targetUserId}`, { method: 'DELETE' });
+      setMsg(`Removed ${username} from society.`);
+      await loadLeadData(targetOrgId);
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  const respondCohost = async (eventId: number, accept: boolean) => {
+    if (!leadOrgId) return;
+    setErr(null);
+    setMsg(null);
+    try {
+      await api(`/api/events/${eventId}/cohosts/${leadOrgId}/respond?accept=${accept}`, { method: 'POST' });
+      setMsg(accept ? 'Co-host invitation accepted.' : 'Co-host invitation declined.');
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  const inviteCohost = async (eventId: number, hostOrgId: number) => {
+    const otherOrgs = orgs.filter((o) => o.id !== hostOrgId);
+    const targetOrgId = cohostTargetByEvent[eventId] || otherOrgs[0]?.id;
+    if (!targetOrgId) return;
+    setErr(null);
+    setMsg(null);
+    try {
+      await api(`/api/events/${eventId}/cohosts`, {
+        method: 'POST',
+        body: JSON.stringify({ organization_id: Number(targetOrgId) }),
+      });
+      setMsg('Co-host invitation sent.');
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
   };
 
   return (
@@ -321,6 +429,24 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
                         <button className="btn danger sm" onClick={() => actionEvent(ev.id, 'cancel')}>Cancel</button>
                       </>
                     )}
+                    {orgs.filter((o) => o.id !== ev.host_organization_id).length > 0 && ev.status !== 'Cancelled' && ev.status !== 'Completed' && (
+                      <div className="row" style={{ gap: 4 }}>
+                        <select
+                          style={{ width: 'auto', marginBottom: 0, padding: '4px 6px', fontSize: '0.8rem' }}
+                          value={cohostTargetByEvent[ev.id] || orgs.find((o) => o.id !== ev.host_organization_id)?.id || ''}
+                          onChange={(e) => setCohostTargetByEvent({ ...cohostTargetByEvent, [ev.id]: Number(e.target.value) })}
+                        >
+                          {orgs
+                            .filter((o) => o.id !== ev.host_organization_id)
+                            .map((o) => (
+                              <option key={o.id} value={o.id}>{o.name}</option>
+                            ))}
+                        </select>
+                        <button className="btn secondary sm" onClick={() => inviteCohost(ev.id, ev.host_organization_id)}>
+                          Invite Co-Host
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -328,6 +454,114 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
           </tbody>
         </table>
       </div>
+
+      {leadMemberships.length > 0 && (
+        <div className="grid" style={{ marginTop: 20 }}>
+          <div className="card">
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>Lead Controls: Society Members</h3>
+              <select
+                style={{ width: 'auto', marginBottom: 0 }}
+                value={leadOrgId}
+                onChange={(e) => setLeadOrgId(Number(e.target.value))}
+              >
+                {leadMemberships.map((m) => (
+                  <option key={m.organization_id} value={m.organization_id}>
+                    {m.organization_name || `Org #${m.organization_id}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <form onSubmit={addOrUpdateMember} className="row" style={{ marginBottom: 12 }}>
+              <input
+                style={{ flex: 2, minWidth: 140, marginBottom: 0 }}
+                placeholder="Username"
+                value={memberUsername}
+                onChange={(e) => setMemberUsername(e.target.value)}
+                required
+              />
+              <select
+                style={{ flex: 1, minWidth: 115, marginBottom: 0 }}
+                value={memberRole}
+                onChange={(e) => setMemberRole(e.target.value as 'Lead' | 'Organizer')}
+              >
+                <option value="Organizer">Organizer</option>
+                <option value="Lead">Lead</option>
+              </select>
+              <button className="btn sm" type="submit">Add / Update</button>
+            </form>
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orgMembers.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="muted">No active members yet.</td>
+                  </tr>
+                ) : (
+                  orgMembers.map((m) => (
+                    <tr key={m.id}>
+                      <td>{m.full_name}</td>
+                      <td>{m.username}</td>
+                      <td><span className="badge blue">{m.role}</span></td>
+                      <td>
+                        {m.user_id !== user.id && (
+                          <button className="btn danger sm" onClick={() => removeMember(m.user_id, m.username)}>
+                            Remove
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Lead Controls: Co-Host Invitations</h3>
+            {cohostInvites.length === 0 ? (
+              <div className="muted">No co-host invitations for this society.</div>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Host</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cohostInvites.map((inv) => (
+                    <tr key={inv.id}>
+                      <td>{inv.event_title}</td>
+                      <td>{inv.host_organization_name || '-'}</td>
+                      <td><span className="badge amber">{inv.collaboration_status}</span></td>
+                      <td>
+                        <div className="row">
+                          <button className="btn success sm" onClick={() => respondCohost(inv.event_id, true)}>
+                            Accept
+                          </button>
+                          <button className="btn danger sm" onClick={() => respondCohost(inv.event_id, false)}>
+                            Decline
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

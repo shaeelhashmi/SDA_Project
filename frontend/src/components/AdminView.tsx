@@ -7,25 +7,24 @@ export const AdminView: React.FC = () => {
   const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [outbox, setOutbox] = useState<any>(null);
-  const [logs, setLogs] = useState<any[]>([]);
   const [orgName, setOrgName] = useState('');
   const [catName, setCatName] = useState('');
   const [venueName, setVenueName] = useState('');
   const [venueLoc, setVenueLoc] = useState('');
   const [venueCap, setVenueCap] = useState(100);
   const [assignOrgId, setAssignOrgId] = useState<number>(0);
+  const [assignOrgMembers, setAssignOrgMembers] = useState<{ id: number; user_id: number; full_name: string; username: string; role: string }[]>([]);
   const [assignUsername, setAssignUsername] = useState('');
   const [assignRole, setAssignRole] = useState<'Lead' | 'Organizer'>('Lead');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = async () => {
-    const [evs, orgList, st, ob, lg] = await Promise.all([
+    const [evs, orgList, st, ob] = await Promise.all([
       api<EventItem[]>('/api/events?include_all=true'),
       api<{ id: number; name: string }[]>('/api/organizations'),
       api('/api/reporting/university'),
       api('/api/audit/outbox'),
-      api('/api/audit/logs'),
     ]);
     setEvents(evs);
     setOrgs(orgList);
@@ -34,12 +33,24 @@ export const AdminView: React.FC = () => {
     }
     setStats(st);
     setOutbox(ob);
-    setLogs(lg);
+  };
+
+  const loadOrgMembers = async (orgId: number) => {
+    if (!orgId) {
+      setAssignOrgMembers([]);
+      return;
+    }
+    const members = await api<any[]>(`/api/organizations/${orgId}/members`).catch(() => []);
+    setAssignOrgMembers(members);
   };
 
   useEffect(() => {
     load().catch((e) => setErr(e.message));
   }, []);
+
+  useEffect(() => {
+    loadOrgMembers(assignOrgId);
+  }, [assignOrgId]);
 
   const approve = async (id: number) => {
     setErr(null);
@@ -90,18 +101,31 @@ export const AdminView: React.FC = () => {
     await load();
   };
 
+  const currentLead = assignOrgMembers.find((m) => m.role === 'Lead');
+
   const assignMember = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
     setMsg(null);
+    const cleaned = assignUsername.trim().toLowerCase();
+    if (assignRole === 'Lead' && currentLead && currentLead.username.toLowerCase() !== cleaned) {
+      const ok = window.confirm(
+        `Warning: "${currentLead.full_name}" (${currentLead.username}) is already the Lead for this society. Assigning "${assignUsername.trim()}" as Lead will remove the current Lead. Continue?`
+      );
+      if (!ok) return;
+    }
     try {
-      await api(`/api/organizations/${assignOrgId}/members`, {
+      const res = await api<{ replaced_lead?: string | null }>(`/api/organizations/${assignOrgId}/members`, {
         method: 'POST',
         body: JSON.stringify({ username: assignUsername.trim(), role: assignRole }),
       });
-      setMsg(`Assigned ${assignUsername.trim()} as ${assignRole}.`);
+      setMsg(
+        res.replaced_lead
+          ? `Assigned ${assignUsername.trim()} as ${assignRole} (replaced previous lead ${res.replaced_lead}).`
+          : `Assigned ${assignUsername.trim()} as ${assignRole}.`
+      );
       setAssignUsername('');
-      await load();
+      await Promise.all([load(), loadOrgMembers(assignOrgId)]);
     } catch (e: any) {
       setErr(e.message);
     }
@@ -199,35 +223,14 @@ export const AdminView: React.FC = () => {
               <option value="Lead">Lead</option>
               <option value="Organizer">Organizer</option>
             </select>
+            {assignRole === 'Lead' && currentLead && currentLead.username.toLowerCase() !== assignUsername.trim().toLowerCase() && (
+              <div className="alert error" style={{ marginBottom: 10 }}>
+                Warning: <strong>{currentLead.full_name}</strong> ({currentLead.username}) is currently Lead. Assigning a new Lead will remove them.
+              </div>
+            )}
             <button className="btn sm" type="submit" disabled={!assignOrgId}>Assign Member</button>
           </form>
         </div>
-      </div>
-
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Audit Log (Pub/Sub Consumer)</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Action</th>
-              <th>Target</th>
-              <th>Actor ID</th>
-              <th>Correlation ID</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.slice(0, 15).map((l) => (
-              <tr key={l.id}>
-                <td><code>{l.action}</code></td>
-                <td>{l.target}</td>
-                <td>{l.actor_id ?? '-'}</td>
-                <td className="muted">{l.correlation_id?.slice(0, 8)}</td>
-                <td className="muted">{new Date(l.occurred_at).toLocaleString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   );
