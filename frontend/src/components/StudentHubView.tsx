@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { api, getToken } from '../api';
 import { PassportEntry, RegistrationItem } from '../types';
 
-export const StudentHubView: React.FC = () => {
+interface Props {
+  liveTick?: number;
+}
+
+export const StudentHubView: React.FC<Props> = ({ liveTick = 0 }) => {
   const [regs, setRegs] = useState<RegistrationItem[]>([]);
   const [passport, setPassport] = useState<PassportEntry[]>([]);
   const [qrImages, setQrImages] = useState<Record<number, string>>({});
@@ -20,7 +24,7 @@ export const StudentHubView: React.FC = () => {
 
   useEffect(() => {
     load().catch((e) => setErr(e.message));
-  }, []);
+  }, [liveTick]);
 
   const loadQrImage = async (regId: number) => {
     const res = await fetch(`/api/attendance/qr-image/${regId}`, {

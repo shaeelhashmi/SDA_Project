@@ -161,6 +161,7 @@ def flush_outbox(db: Session) -> int:
             row.status = "Published"
             row.published_at = datetime.now(timezone.utc)
             count += 1
+            sse_broadcaster.publish_sync("data_changed", {"event_type": row.event_type})
         except Exception as exc:
             row.retry_count += 1
             row.last_error = str(exc)

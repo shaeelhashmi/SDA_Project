@@ -87,7 +87,12 @@ def serialize_event(db: Session, ev: Event) -> dict:
         .filter(Registration.event_id == ev.id, Registration.status == "Waitlisted")
         .count()
     )
-    cohosts = db.query(EventOrganization).filter(EventOrganization.event_id == ev.id).all()
+    cohosts = (
+        db.query(EventOrganization, Organization)
+        .join(Organization, Organization.id == EventOrganization.organization_id)
+        .filter(EventOrganization.event_id == ev.id)
+        .all()
+    )
     team = (
         db.query(EventTeamMember)
         .filter(EventTeamMember.event_id == ev.id, EventTeamMember.status == "Active")
@@ -118,9 +123,10 @@ def serialize_event(db: Session, ev: Event) -> dict:
         "cohosts": [
             {
                 "organization_id": c.organization_id,
+                "organization_name": org.name,
                 "status": c.collaboration_status,
             }
-            for c in cohosts
+            for c, org in cohosts
         ],
         "team": [
             {

@@ -4,9 +4,10 @@ import { EventItem, RegistrationItem } from '../types';
 
 interface Props {
   onRegistered: () => void;
+  liveTick?: number;
 }
 
-export const EventsView: React.FC<Props> = ({ onRegistered }) => {
+export const EventsView: React.FC<Props> = ({ onRegistered, liveTick = 0 }) => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [cats, setCats] = useState<{ id: number; name: string }[]>([]);
@@ -45,7 +46,7 @@ export const EventsView: React.FC<Props> = ({ onRegistered }) => {
 
   useEffect(() => {
     load().catch((e) => setErr(e.message));
-  }, [search, catFilter, orgFilter]);
+  }, [search, catFilter, orgFilter, liveTick]);
 
   const register = async (eventId: number) => {
     setErr(null);
@@ -126,6 +127,9 @@ export const EventsView: React.FC<Props> = ({ onRegistered }) => {
       <div className="grid">
         {events.map((ev) => {
           const regStatus = myRegs[ev.id];
+          const acceptedCohosts = (ev.cohosts || [])
+            .filter((c) => c.status === 'Accepted' && c.organization_name)
+            .map((c) => c.organization_name);
           return (
             <div key={ev.id} className="card">
               <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -136,7 +140,11 @@ export const EventsView: React.FC<Props> = ({ onRegistered }) => {
               </div>
               <h3 style={{ margin: '10px 0 6px' }}>{ev.title}</h3>
               <div className="muted" style={{ marginBottom: 8 }}>
-                By <strong>{ev.host_organization_name}</strong> · {ev.venue_name}
+                By <strong>{ev.host_organization_name}</strong>
+                {acceptedCohosts.length > 0 && (
+                  <> · Co-hosted by <strong>{acceptedCohosts.join(', ')}</strong></>
+                )}{' '}
+                · {ev.venue_name}
               </div>
               <p style={{ fontSize: '0.9rem', margin: '0 0 10px' }}>{ev.description}</p>
               <div className="muted" style={{ marginBottom: 12 }}>

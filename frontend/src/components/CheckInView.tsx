@@ -3,7 +3,11 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { api } from '../api';
 import { EventItem } from '../types';
 
-export const CheckInView: React.FC = () => {
+interface Props {
+  liveTick?: number;
+}
+
+export const CheckInView: React.FC<Props> = ({ liveTick = 0 }) => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [eventId, setEventId] = useState<number>(0);
   const [participants, setParticipants] = useState<any[]>([]);
@@ -19,12 +23,17 @@ export const CheckInView: React.FC = () => {
     api<EventItem[]>('/api/events/checkin').then((evs) => {
       setEvents(evs);
       if (evs.length > 0) {
-        setEventId(evs[0].id);
+        const nextId = evs.some((e) => e.id === eventId) ? eventId : evs[0].id;
+        setEventId(nextId);
+        loadParticipants(nextId);
       } else {
         setEventId(0);
         setParticipants([]);
       }
     });
+  }, [liveTick]);
+
+  useEffect(() => {
     return () => {
       if (scannerRef.current && scannerRef.current.isScanning) {
         scannerRef.current.stop().catch(() => {});

@@ -36,6 +36,11 @@ export interface EventItem {
   status: string;
   version: number;
   created_by: number;
+  cohosts?: {
+    organization_id: number;
+    organization_name?: string | null;
+    status: string;
+  }[];
   team: {
     id: number;
     user_id: number;

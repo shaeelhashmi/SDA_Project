@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, getToken, setToken } from './api';
 import { NotificationItem, User } from './types';
-import { AuthView } from './components/AuthView';
-import { EventsView } from './components/EventsView';
-import { StudentHubView } from './components/StudentHubView';
-import { OrganizerView } from './components/OrganizerView';
-import { CheckInView } from './components/CheckInView';
-import { AdminView } from './components/AdminView';
+
+const AuthView = lazy(() => import('./components/AuthView').then((m) => ({ default: m.AuthView })));
+const EventsView = lazy(() => import('./components/EventsView').then((m) => ({ default: m.EventsView })));
+const StudentHubView = lazy(() => import('./components/StudentHubView').then((m) => ({ default: m.StudentHubView })));
+const OrganizerView = lazy(() => import('./components/OrganizerView').then((m) => ({ default: m.OrganizerView })));
+const CheckInView = lazy(() => import('./components/CheckInView').then((m) => ({ default: m.CheckInView })));
+const AdminView = lazy(() => import('./components/AdminView').then((m) => ({ default: m.AdminView })));
 
 export function App() {
   const navigate = useNavigate();
@@ -45,7 +46,21 @@ export function App() {
     if (!user) return;
     const es = new EventSource('/api/notifications/stream');
     es.addEventListener('metrics_updated', () => setLiveTick((t) => t + 1));
-    es.addEventListener('notification', () => loadNotifs());
+    es.addEventListener('data_changed', (ev: MessageEvent) => {
+      setLiveTick((t) => t + 1);
+      try {
+        const parsed = JSON.parse(ev.data || '{}');
+        if (parsed.event_type === 'MemberChanged') {
+          api<User>('/api/auth/me').then(setUser).catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    });
+    es.addEventListener('notification', () => {
+      loadNotifs();
+      setLiveTick((t) => t + 1);
+    });
     return () => es.close();
   }, [user]);
 
@@ -64,11 +79,13 @@ export function App() {
 
   if (!user) {
     return (
-      <Routes>
-        <Route path="/login" element={<AuthView mode="login" onAuthSuccess={(u) => { setUser(u); loadNotifs(); }} />} />
-        <Route path="/register" element={<AuthView mode="register" onAuthSuccess={(u) => { setUser(u); loadNotifs(); }} />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+      <Suspense fallback={<div className="container">Loading...</div>}>
+        <Routes>
+          <Route path="/login" element={<AuthView mode="login" onAuthSuccess={(u) => { setUser(u); loadNotifs(); }} />} />
+          <Route path="/register" element={<AuthView mode="register" onAuthSuccess={(u) => { setUser(u); loadNotifs(); }} />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
     );
   }
 
@@ -113,18 +130,19 @@ export function App() {
       </header>
 
       <main className="container">
-        <Routes>
-          <Route path="/discover" element={<EventsView onRegistered={loadNotifs} />} />
-          <Route path="/tickets" element={<StudentHubView />} />
-          <Route
-            path="/organizer"
-            element={isOrganizer ? <OrganizerView user={user} liveTick={liveTick} /> : <Navigate to="/discover" replace />}
-          />
-          <Route path="/checkin" element={<CheckInView />} />
-          <Route
-            path="/admin"
-            element={isAdmin ? <AdminView /> : <Navigate to="/discover" replace />}
-          />
+        <Suspense fallback={<div className="card">Loading page...</div>}>
+          <Routes>
+            <Route path="/discover" element={<EventsView onRegistered={loadNotifs} liveTick={liveTick} />} />
+            <Route path="/tickets" element={<StudentHubView liveTick={liveTick} />} />
+            <Route
+              path="/organizer"
+              element={isOrganizer ? <OrganizerView user={user} liveTick={liveTick} /> : <Navigate to="/discover" replace />}
+            />
+            <Route path="/checkin" element={<CheckInView liveTick={liveTick} />} />
+            <Route
+              path="/admin"
+              element={isAdmin ? <AdminView liveTick={liveTick} /> : <Navigate to="/discover" replace />}
+            />
           <Route
             path="/inbox"
             element={
@@ -151,8 +169,9 @@ export function App() {
             }
           />
           <Route path="/" element={<Navigate to="/discover" replace />} />
-          <Route path="*" element={<Navigate to="/discover" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/discover" replace />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   );

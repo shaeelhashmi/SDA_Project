@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { EventItem } from '../types';
 
-export const AdminView: React.FC = () => {
+interface Props {
+  liveTick?: number;
+}
+
+export const AdminView: React.FC<Props> = ({ liveTick = 0 }) => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
   const [stats, setStats] = useState<any>(null);
@@ -46,7 +50,8 @@ export const AdminView: React.FC = () => {
 
   useEffect(() => {
     load().catch((e) => setErr(e.message));
-  }, []);
+    if (assignOrgId) loadOrgMembers(assignOrgId);
+  }, [liveTick]);
 
   useEffect(() => {
     loadOrgMembers(assignOrgId);
