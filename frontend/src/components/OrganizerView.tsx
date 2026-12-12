@@ -32,6 +32,7 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
   const [conflictStatus, setConflictStatus] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   const leadMemberships = user.memberships.filter((m) => m.role === 'Lead');
   const [leadOrgId, setLeadOrgId] = useState<number>(leadMemberships[0]?.organization_id || 0);
@@ -56,6 +57,7 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
     setOrgs(o);
     setVenues(v);
     setCats(c);
+    setLoaded(true);
     const availableOrgs = o.filter((org) => user.memberships.some((m) => m.organization_id === org.id));
     if (availableOrgs.length > 0 && !availableOrgs.some((org) => org.id === orgId)) {
       setOrgId(availableOrgs[0].id);
@@ -303,7 +305,8 @@ export const OrganizerView: React.FC<Props> = ({ user, liveTick }) => {
 
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 style={{ marginTop: 0 }}>{editingId ? 'Edit Event Draft' : 'Create Event Draft'}</h3>
-        {(orgs.length === 0 || cats.length === 0 || venues.length === 0) && (
+        {!loaded && !err && <div className="muted" style={{ marginBottom: 10 }}>Loading workspace...</div>}
+        {loaded && !err && (orgs.length === 0 || cats.length === 0 || venues.length === 0) && (
           <div className="alert error">
             Create at least one society, category, and venue in the Admin tab before creating events.
           </div>
