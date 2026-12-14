@@ -1,7 +1,7 @@
 import re
 from urllib.parse import quote
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -30,13 +30,7 @@ def normalize_database_url(raw_url: str) -> str:
 
 
 def build_engine_kwargs(normalized_url: str) -> dict:
-    """Build SQLAlchemy engine kwargs for SQLite (tests) or Supabase PostgreSQL."""
-    if normalized_url.startswith("sqlite"):
-        return {
-            "connect_args": {"check_same_thread": False},
-            "pool_pre_ping": True,
-        }
-
+    """Build SQLAlchemy engine kwargs for Supabase PostgreSQL."""
     parsed = make_url(normalized_url)
     connect_args: dict = {
         # Disable psycopg3 server-side prepared statements for Supavisor transaction mode (:6543)
@@ -58,13 +52,6 @@ def build_engine_kwargs(normalized_url: str) -> dict:
 settings = get_settings()
 DATABASE_URL = normalize_database_url(settings.database_url)
 engine = create_engine(DATABASE_URL, **build_engine_kwargs(DATABASE_URL))
-
-if DATABASE_URL.startswith("sqlite"):
-    @event.listens_for(engine, "connect")
-    def _set_sqlite_pragma(dbapi_connection, _connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
