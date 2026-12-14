@@ -6,14 +6,11 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-import pika
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.models import OutboxEvent
 
 logger = logging.getLogger("uems.events")
-settings = get_settings()
 
 
 class DomainEventFactory:
@@ -66,9 +63,7 @@ SubscriberFn = Callable[[Dict[str, Any], Session], None]
 
 
 class TopicEventBus:
-    """Observer / Pub-Sub bus supporting both RabbitMQ topic exchange and local in-process fallback."""
-
-    EXCHANGE_NAME = "uems.domain.events"
+    """Publish-Subscribe event bus dispatching domain events to registered subscribers."""
 
     def __init__(self) -> None:
         self._subscribers: Dict[str, List[SubscriberFn]] = {}
@@ -85,31 +80,8 @@ class TopicEventBus:
         return False
 
     def publish_envelope(self, envelope: Dict[str, Any], db: Session) -> None:
-        """Publish to RabbitMQ if configured, otherwise dispatch to in-process subscribers."""
-        if settings.rabbitmq_url:
-            self._publish_rabbitmq(envelope)
-        else:
-            self._dispatch_local(envelope, db)
-
-    def _publish_rabbitmq(self, envelope: Dict[str, Any]) -> None:
-        params = pika.URLParameters(settings.rabbitmq_url)
-        conn = pika.BlockingConnection(params)
-        try:
-            ch = conn.channel()
-            ch.exchange_declare(exchange=self.EXCHANGE_NAME, exchange_type="topic", durable=True)
-            ch.confirm_delivery()
-            ch.basic_publish(
-                exchange=self.EXCHANGE_NAME,
-                routing_key=envelope["eventType"],
-                body=json.dumps(envelope),
-                properties=pika.BasicProperties(
-                    delivery_mode=2,  # persistent
-                    content_type="application/json",
-                    correlation_id=envelope.get("correlationId"),
-                ),
-            )
-        finally:
-            conn.close()
+        """Dispatch domain event envelope to matching in-process subscribers."""
+        self._dispatch_local(envelope, db)
 
     def _dispatch_local(self, envelope: Dict[str, Any], db: Session) -> None:
         event_type = envelope["eventType"]

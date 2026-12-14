@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.core.database import Base, enable_rls_on_postgres, engine
+from app.core.database import Base, engine
 from app.core.events import sse_broadcaster
 from app.modules import (
     attendance_router,
@@ -25,7 +25,6 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    enable_rls_on_postgres(engine)
     register_all_subscribers()
     yield
 

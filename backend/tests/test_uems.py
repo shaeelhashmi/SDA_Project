@@ -8,7 +8,6 @@ from sqlalchemy.engine.url import make_url
 
 TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test_uems.db")
 os.environ["DATABASE_URL"] = TEST_DB_URL
-os.environ["RABBITMQ_URL"] = ""
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 

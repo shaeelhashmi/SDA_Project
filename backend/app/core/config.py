@@ -11,7 +11,6 @@ class Settings(BaseSettings):
     app_name: str = "University Event Management System (UEMS)"
     app_version: str = "3.2.0"
     database_url: str
-    rabbitmq_url: str = ""  # Set e.g. amqp://guest:guest@localhost:5672/ for RabbitMQ
     jwt_secret: str = "uems-dev-jwt-secret-change-in-prod"
     qr_hmac_secret: str = "uems-dev-qr-secret-change-in-prod"
     jwt_algorithm: str = "HS256"

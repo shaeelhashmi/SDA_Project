@@ -1,7 +1,7 @@
 import re
 from urllib.parse import quote
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -71,15 +71,6 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 class Base(DeclarativeBase):
     pass
-
-
-def enable_rls_on_postgres(target_engine) -> None:
-    """Enable Row Level Security on all public tables so Supabase PostgREST Data API is locked down."""
-    if target_engine.dialect.name != "postgresql":
-        return
-    with target_engine.begin() as conn:
-        for table_name in Base.metadata.tables:
-            conn.execute(text(f'ALTER TABLE public."{table_name}" ENABLE ROW LEVEL SECURITY'))
 
 
 def get_db():
